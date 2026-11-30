@@ -59,6 +59,7 @@ C = _cargar("hyt_canales")
 Rechazo = B.Rechazo
 TOPE_DIA = 20            # correos sin código (peticiones, ayudas) que se atienden por persona y día
 RESUMEN_HORAS = 24       # el resumen diario solo sale si alguna puerta lleva más que esto esperando
+RESUMEN_HORA = 9         # y no antes de esta hora local, para que llegue por la mañana
 PALABRAS = ("APROBAR", "REHACER", "RECHAZAR", "ELEGIR", "OTRA", "NINGUNO", "DESHACER")
 # el código puede acabar en «-» o «_»: no vale \b (cortaría el código); se exige que no siga otro carácter de código
 CODIGO = re.compile(r"\b(" + "|".join(PALABRAS) + r")\s+([A-Za-z0-9_-]{12,40})(?![A-Za-z0-9_-])\s*:?\s*(.*)", re.S)
@@ -1888,6 +1889,8 @@ def ciclo() -> tuple:
     firmar_vencidas()
     avisar_firmadas()
     enviar_puertas()   # las que haya abierto una firma (la siguiente de la cadena)
+    if int(time.strftime("%H")) >= RESUMEN_HORA:
+        resumen()      # una vez al día por persona; solo si algo lleva más de RESUMEN_HORAS esperando
     return n, despachar()
 
 

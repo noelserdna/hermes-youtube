@@ -433,26 +433,24 @@ HC.enviar_puertas(); c = cod(g)
 assert llega("marta@ejemplo.com", "ELEGIR " + c["algunas:A"], "ELEGIR " + c["algunas:A"] + ": B") == f"decidida {g} (algunas)" and PU.leer(g)["decision"]["texto"] == "A"
 p = firma_ya(g)
 assert p["estado"] == "firmada" and "versión A" in p["resultado"] and E.leer("demo", b["id"])["estado"] == "descartado", (p.get("estado"), p.get("resultado"))
-# si el correo pasara del tope, los guiones se recortan (con enlace al panel, o a la web si la hay) y el texto sigue entero
+# si el correo pasara del tope, se parte: el principal con todo lo demás y los botones, y cada guion entero en su propio
+# correo que dice de dónde sale (A, material del canal; B, también internet); responder a ese correo cuenta igual
 tope = HC.TOPE_HTML
 try:
-    HC.TOPE_HTML = len(HC.componer({**PU.leer(g), "estado": "abierta"}, c)["html"].encode()) - 1
-    r = HC.componer({**PU.leer(g), "estado": "abierta"}, c)
-    assert len(r["html"].encode()) <= HC.TOPE_HTML and "bloque(s) de este guion" in r["html"] and "https://panel.ejemplo.com/youtube" in r["html"]
-    assert "Eso es el agua." in r["texto"].split("VERSIÓN B")[-1]
-    # con la copia web configurada: arriba, el aviso y el botón a la página de la puerta, que lleva todo sin recortar
-    os.environ["HYT_ESTATICOS_URL"] = "https://web.ejemplo.com/yt/"
-    r = HC.componer({**PU.leer(g), "estado": "abierta"}, c)
-    url = f"https://web.ejemplo.com/yt/p/{g}.html"
-    assert r["html"].count(url) >= 2 and r["html"].index("Este correo no lleva el guion entero") < r["html"].index("A frente a B")
-    assert url in r["texto"]
-    import hyt_estaticos as W
-    W.instantanea({**PU.leer(g), "estado": "abierta"})
-    web = (B.home() / "estaticos" / "paginas" / f"{g}.html").read_text()
-    assert "bloque(s)" not in web and "no lleva el guion entero" not in web and "Eso es el agua." in web
+    p = {**PU.leer(g), "estado": "abierta"}
+    entero = HC.componer(p, c)
+    assert entero["aparte"] == [] and "Eso es el agua." in entero["html"]
+    HC.TOPE_HTML = len(entero["html"].encode()) - 1
+    r = HC.componer(p, c)
+    assert len(r["html"].encode()) <= HC.TOPE_HTML and len(r["aparte"]) == 2
+    assert "Los guiones completos llegan" in r["html"] and "Eso es el agua." not in r["html"] and "A frente a B" in r["html"]
+    assert cuerpo(r["html"], "ELEGIR") and all(x["asunto"] in r["html"] and x["asunto"] in r["texto"] for x in r["aparte"])
+    a_, b_ = r["aparte"]
+    assert "versión A" in a_["asunto"] and "material del canal" in a_["html"] and "nada de internet" in a_["texto"]
+    assert "versión B" in b_["asunto"] and "internet" in b_["html"] and "YouTube" in b_["texto"]
+    assert all("Eso es el agua." in x["html"] and "mailto:" not in x["html"] for x in r["aparte"])
 finally:
     HC.TOPE_HTML = tope
-    os.environ.pop("HYT_ESTATICOS_URL", None)
 HC.enviar_puertas(); enviados()                                                                          # la puerta que abre la versión elegida sale ya
 '
 caso "toda la salida: HTML sin <style>, <script> ni imágenes remotas, por debajo de 100 KB, con su texto plano; cada botón lleva su palabra y un código de una puerta" '

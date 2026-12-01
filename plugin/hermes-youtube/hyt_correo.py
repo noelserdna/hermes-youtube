@@ -356,7 +356,7 @@ class Doc:
         self.t, self.h = [], []
         self.limite = limite
         self.recortado = False
-        self.web = ""      # la página de la puerta en la copia web (hyt_estaticos), con todo sin recortar
+        self.aparte = {}   # {carpeta del guion: asunto del correo aparte que lo lleva entero} cuando no cabe en este
 
     def crudo(self, h: str, t=None):
         """HTML hecho a mano y, aparte, su texto (una cadena o una lista de líneas)."""
@@ -619,6 +619,8 @@ def _guion(doc: Doc, d: Path, slug: str, acento: str = "#1e3a8a") -> None:
         escritas = sum(len(T.palabras(f)) for _, f in frases)
         p = pres.get(bloque, 0)
         nombre = _nombre_bloque(bloque)
+        if str(d) in doc.aparte:
+            continue
         t += ["", f"## {nombre}" + (f" ({escritas}/{p} palabras)" if p else f" ({escritas} palabras)")] + [f"{n}. {f}" for n, f in frases]
         if doc.limite is not None and i >= doc.limite:
             doc.recortado = True
@@ -635,28 +637,19 @@ def _guion(doc: Doc, d: Path, slug: str, acento: str = "#1e3a8a") -> None:
                         for n, f in frases)
         h.append(_tarjeta(cab + (barra or "<div style='height:8px'></div>") + filas, LINEA, acento if destacado else "#b9ae9a",
                           "#fff7e6" if destacado else CARTA))
-    if doc.recortado:
+    if str(d) in doc.aparte:   # no cabe aquí: va entero en su propio correo
+        asunto = doc.aparte[str(d)]
+        h.append(_tarjeta(f"<div style='font-size:17px;font-weight:800;margin:0 0 6px'>📜 El guion completo va en otro correo</div>"
+                          f"<div style='font-size:15px'>Para que Gmail no lo corte, te lo mandamos aparte, entero y con las frases "
+                          f"numeradas. Búscalo con este asunto: <b>{E_(asunto)}</b></div>", SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
+        t += ["", f"📜 El guion completo va en otro correo, entero y con las frases numeradas: «{asunto}»"]
+    elif doc.recortado:
         quedan = len(bloques) - (doc.limite or 0)
-        if doc.web:
-            h.append(_tarjeta(f"<div style='font-size:16px;margin:0 0 10px'><b>Aquí faltan {quedan} bloque(s)</b> porque Gmail corta los "
-                              f"correos largos. El guion entero, con las mismas frases numeradas, está en la web:</div>"
-                              + _boton_web(doc.web, "📖 Leer el guion entero"), SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
-            t.append(f"(En el correo HTML faltan {quedan} bloque(s); el guion entero está en {doc.web})")
-        else:
-            url = _panel_url()
-            h.append(_tarjeta(f"<b>Faltan {quedan} bloque(s) de este guion</b> para que el correo no se corte. "
-                              + (f"Está entero en el panel: {_enlace(url)}" if url else "Está entero en la pestaña YouTube del panel."),
-                              SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
+        url = _panel_url()
+        h.append(_tarjeta(f"<b>Faltan {quedan} bloque(s) de este guion</b> para que el correo no se corte. "
+                          + (f"Está entero en el panel: {_enlace(url)}" if url else "Está entero en la pestaña YouTube del panel."),
+                          SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
     doc.crudo("".join(h), t + [""])
-
-
-def web_url(p: dict) -> str:
-    """La página de la puerta en la copia web, si está configurada."""
-    try:
-        base = _cargar("hyt_estaticos").conf().get("HYT_ESTATICOS_URL", "").strip()
-    except Exception:   # noqa: BLE001
-        return ""
-    return f"{base.rstrip('/')}/p/{p['id']}.html" if base and p.get("id") else ""
 
 
 def _panel_url() -> str:
@@ -1216,19 +1209,78 @@ def _chips(p: dict) -> list:
 
 
 def componer(p: dict, cod: dict | None = None, previo: tuple = ()) -> dict:
-    """El correo de una puerta: {asunto, texto, html}. Sin `cod`, sin botones (para enseñarlo o probarlo).
-    Si el HTML pasa de TOPE_HTML, se rehace enseñando menos bloques de cada guion (el texto va siempre entero)."""
+    """El correo de una puerta: {asunto, texto, html, aparte}. Sin `cod`, sin botones (para enseñarlo o probarlo).
+    Si el HTML pasa de TOPE_HTML y la puerta lleva guiones, se parte: este correo con todo lo demás y los botones, y
+    cada guion entero en su propio correo (`aparte`, una lista de {asunto, texto, html}) que dice de dónde sale.
+    Solo si aun así no cabe, se enseñan menos bloques (el texto va siempre entero)."""
+    m = _componer(p, cod, None, previo)
+    if len(m["html"].encode()) <= TOPE_HTML:
+        return {**m, "aparte": []}
+    guiones = _guiones(p)
+    aparte = {str(g["carpeta"]): asunto_guion(p, g) for g in guiones}
     for limite in (None, 6, 4, 3, 2, 1, 0):
-        m = _componer(p, cod, limite, previo)
+        m = _componer(p, cod, limite, previo, aparte)
         if len(m["html"].encode()) <= TOPE_HTML:
             break
-    return m
+    return {**m, "aparte": [correo_guion(p, g) for g in guiones]}
 
 
-def _componer(p: dict, cod: dict | None, limite: int | None, previo: tuple = ()) -> dict:
+def _guiones(p: dict) -> list:
+    """[{carpeta, letra, version}] de los guiones que enseña la puerta."""
+    if p["tipo"] == "elegir-version":
+        return [g for g in _gemelos(p) if (g["carpeta"] / "guion-numerado.md").exists() or (g["carpeta"] / "guion.md").exists()]
+    if p["tipo"] in ("revision", "revision-final") and _carpeta(p):
+        try:
+            enc = _cargar("hyt_encargos").leer(p["canal"], p["encargo"])
+        except Exception:   # noqa: BLE001
+            enc = {}
+        return [{"carpeta": _carpeta(p), "letra": enc.get("version_letra") or "", "version": enc.get("version") or ""}]
+    return []
+
+
+ORIGEN = {"propia": ("📚 Sale solo del material del canal", "Escrito solo con el material del canal (cursos y directos). "
+                     "No se ha usado nada de internet.", "#1e40af"),
+          "investigada": ("🌐 Sale del material del canal y de internet", "Escrito con el material del canal y, además, con una "
+                          "investigación en YouTube y en la web. Lo que viene de fuera está en los datos por verificar, con su fuente; "
+                          "las fuentes y lo que aportó la investigación están en el correo principal.", "#86198f")}
+
+
+def asunto_guion(p: dict, g: dict) -> str:
+    try:
+        video = _cargar("hyt_estaticos").video(p) or p["titulo"]
+    except Exception:   # noqa: BLE001
+        video = p["titulo"]
+    return f"📜 Guion completo{' · versión ' + g['letra'] if g.get('letra') else ''} · {video} · {_cuando(p['canal'])}"
+
+
+def correo_guion(p: dict, g: dict) -> dict:
+    """Un guion entero, solo él, diciendo de dónde sale. Va con la puerta: responder a este correo es como responder al principal."""
+    titulo, explica, color = ORIGEN.get(g.get("version") or "propia", ORIGEN["propia"])
+    asunto = asunto_guion(p, g)
+    for limite in (None, 12, 8, 6, 4):
+        doc = Doc(limite)
+        doc.crudo(_tabla(f"<tr><td style='padding:14px 16px;color:#ffffff'><div style='font-size:19px;font-weight:800;margin:0 0 4px'>"
+                         f"{E_(titulo)}</div><div style='font-size:15px;line-height:1.5'>{E_(explica)}</div></td></tr>",
+                         f"margin:6px 0 14px;background:{color};border-radius:12px"), [titulo.upper(), explica])
+        paq = _json(g["carpeta"] / "paquete.json") or {}
+        m = _medidas(g["carpeta"], paq)
+        doc.crudo(_fichas([(m["palabras"], "palabras", ""), (_min(m["minutos"]), "minutos", "")]),
+                  f"{m['palabras']} palabras, unos {_min(m['minutos'])} min")
+        _guion(doc, g["carpeta"], p["canal"], color)
+        ayuda = ("Para decidir, usa los botones del correo principal. También puedes responder a este correo: cuenta igual "
+                 "(por ejemplo, «frase 14: …» para pedir un cambio" + (", o la letra de la versión que eliges)." if p["tipo"] == "elegir-version" else ")."))
+        doc.parrafo(ayuda)
+        chips = [(f"Versión {g['letra']} · " if g.get("letra") else "") + VERSIONES.get(g.get("version") or "propia", "")]
+        html_ = _envolver(f"Guion completo: {asunto.split(' · ', 2)[-1].rsplit(' · ', 1)[0]}", doc.html(), tipo=p["tipo"], canal=p["canal"], chips=chips)
+        if len(html_.encode()) <= TOPE_HTML:
+            break
+    return {"asunto": asunto, "texto": doc.texto(), "html": html_}
+
+
+def _componer(p: dict, cod: dict | None, limite: int | None, previo: tuple = (), aparte: dict | None = None) -> dict:
     PU = _cargar("hyt_puertas")
     doc, cola, rec = Doc(limite), Doc(limite), {}
-    doc.web = cola.web = web_url(p) if limite is not None else ""
+    doc.aparte = cola.aparte = dict(aparte or {})
     if not previo and p.get("nota"):   # la puerta sustituye a otra: qué ha cambiado, arriba y en grande
         fondo, borde, color = SUAVE["bien"]
         previo = (f"🔁 {p['nota']}", _tabla(f"<tr><td style='padding:14px 16px;color:{color};font-size:16px;line-height:1.5;"
@@ -1258,11 +1310,12 @@ def _componer(p: dict, cod: dict | None, limite: int | None, previo: tuple = ())
         _c_datos(p, doc)
     else:
         doc.pre(p.get("texto", ""))
-    if (doc.recortado or cola.recortado) and doc.web:   # que nadie opine sin haberlo leído entero
-        doc.h.insert(0, _tarjeta("<div style='font-size:16px;font-weight:800;margin:0 0 6px'>📖 Este correo no lleva el guion entero</div>"
-                                 "<div style='font-size:15px;margin:0 0 10px'>Gmail corta los correos largos. Léelo entero en la web "
-                                 "antes de decidir; luego vuelve aquí para responder.</div>" + _boton_web(doc.web, "Leer el guion entero"),
-                                 SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
+    if doc.aparte:   # que se vea nada más abrirlo: el guion llega en otro correo
+        n = len(doc.aparte)
+        doc.h.insert(0, _tarjeta(f"<div style='font-size:16px;font-weight:800;margin:0 0 6px'>📜 {'Los guiones completos llegan' if n > 1 else 'El guion completo llega'} "
+                                 f"en {'otros ' + str(n) + ' correos' if n > 1 else 'otro correo'}</div>"
+                                 "<div style='font-size:15px'>Gmail corta los correos largos. Aquí tienes todo lo demás y los botones para decidir; "
+                                 "léelo entero allí antes de decidir.</div>", SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
     botones, lineas, ayuda = _botones(p, cod, rec) if cod else ([], [], "")
     texto = f"{_nombre_canal(p['canal'])} · {TIPOS.get(p['tipo'], ('Puerta',))[0]}\n{p['titulo']}\n\n{doc.texto()}"
     if cola.t:
@@ -1283,12 +1336,14 @@ def enviar_puerta(p: dict) -> dict:
     if cod:
         cod["deshacer"] = secrets.token_urlsafe(12)
     m = componer(p, cod)
-    try:   # la copia en web (sin botones) se guarda tal como se propone hoy
+    try:   # la copia en web (sin botones, entera) se guarda tal como se propone hoy
         _cargar("hyt_estaticos").instantanea(p)
     except Exception:   # noqa: BLE001 — la web nunca frena el correo
         pass
     for _, correo in a:
         encolar(p["canal"], correo, m["asunto"], m["texto"], m["html"], tipo="puerta", puerta=p["id"])
+        for g in m.get("aparte") or []:   # el guion que no cabía: después, para que llegue detrás del principal
+            encolar(p["canal"], correo, g["asunto"], g["texto"], g["html"], tipo="guion", puerta=p["id"])
     return {"codigos": cod, "hash": _hash(p), "enviado": B.ahora(), "a": [c for _, c in a]}
 
 
@@ -1939,7 +1994,7 @@ def ciclo() -> tuple:
     enviar_puertas()   # las que haya abierto una firma (la siguiente de la cadena)
     if int(time.strftime("%H")) >= RESUMEN_HORA:
         resumen()      # una vez al día por persona; solo si algo lleva más de RESUMEN_HORAS esperando
-    _web()             # antes de despachar: el enlace «Leer el guion entero» tiene que funcionar ya
+    _web()
     return n, despachar()
 
 

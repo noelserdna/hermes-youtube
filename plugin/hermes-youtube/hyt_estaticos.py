@@ -79,13 +79,14 @@ def instantanea(p: dict, reconstruida: bool = False) -> Path:
     """Guarda el correo de la puerta, sin botones, tal como se propone ahora."""
     HC = _cargar("hyt_correo")
     try:
-        cuerpo = HC.componer(p)["html"]
+        cuerpo = HC._componer(p, None, None)["html"]   # en la web, todo: sin el recorte que necesita Gmail
     except Exception as e:   # noqa: BLE001  una puerta vieja cuyo encargo ya no está: al menos el título y el texto
         cuerpo = HC._envolver(p.get("titulo", ""), HC._parrafos(str(p.get("texto") or f"(no se pudo componer: {e})")),
                               tipo=p.get("tipo", "aviso"), canal=p.get("canal", ""))
     cuerpo = cuerpo.replace(E_(HC.PIE), E_(PIE_WEB))
     f = _dir() / "paginas" / f"{p['id']}.html"
     f.write_text(("<!--reconstruida-->" if reconstruida else "") + cuerpo)
+    (_dir() / "nuevas").touch()   # hay algo nuevo: se publica en la siguiente pasada, sin esperar CADA_S
     return f
 
 
@@ -331,7 +332,8 @@ def publicar(forzar: bool = False, enviar=None) -> dict:
     previo = B.leer(f_estado, {}) or {}
     if not c.get("HYT_ESTATICOS_DESTINO") and not forzar:   # sin configurar, el bucle no hace nada
         return {"estado": "sin-destino"}
-    if not forzar and time.time() - float(previo.get("intento") or 0) < CADA_S:
+    nuevas = _dir() / "nuevas"
+    if not forzar and not nuevas.exists() and time.time() - float(previo.get("intento") or 0) < CADA_S:
         return {**previo, "estado": "espera"}
     sitio = generar()
     lista = ficheros(sitio)
@@ -339,12 +341,14 @@ def publicar(forzar: bool = False, enviar=None) -> dict:
     if not c.get("HYT_ESTATICOS_DESTINO"):
         return {"estado": "sin-destino", "sitio": str(sitio), "ficheros": len(lista)}
     if previo.get("huella") == h and not forzar:
+        nuevas.unlink(missing_ok=True)
         B.escribir(f_estado, {**previo, "intento": time.time()})
         return {**previo, "estado": "sin-cambios"}
     r = (enviar or enviar_ssh)(c, _empaquetar(sitio, lista))
     if not r.get("ok"):
         B.escribir(f_estado, {**previo, "intento": time.time(), "error": r.get("motivo")})
         return {"estado": "fallo", "motivo": r.get("motivo")}
+    nuevas.unlink(missing_ok=True)
     nuevo = {"huella": h, "cuando": B.ahora(), "intento": time.time(), "ficheros": len(lista), "respuesta": r.get("respuesta", "")}
     B.escribir(f_estado, nuevo)
     return {**nuevo, "estado": "publicado", "url": c.get("HYT_ESTATICOS_URL", "")}

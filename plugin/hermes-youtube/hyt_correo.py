@@ -356,6 +356,7 @@ class Doc:
         self.t, self.h = [], []
         self.limite = limite
         self.recortado = False
+        self.web = ""      # la página de la puerta en la copia web (hyt_estaticos), con todo sin recortar
 
     def crudo(self, h: str, t=None):
         """HTML hecho a mano y, aparte, su texto (una cadena o una lista de líneas)."""
@@ -635,12 +636,27 @@ def _guion(doc: Doc, d: Path, slug: str, acento: str = "#1e3a8a") -> None:
         h.append(_tarjeta(cab + (barra or "<div style='height:8px'></div>") + filas, LINEA, acento if destacado else "#b9ae9a",
                           "#fff7e6" if destacado else CARTA))
     if doc.recortado:
-        url = _panel_url()
         quedan = len(bloques) - (doc.limite or 0)
-        h.append(_tarjeta(f"<b>Faltan {quedan} bloque(s) de este guion</b> para que el correo no se corte. "
-                          + (f"Está entero en el panel: {_enlace(url)}" if url else "Está entero en la pestaña YouTube del panel."),
-                          SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
+        if doc.web:
+            h.append(_tarjeta(f"<div style='font-size:16px;margin:0 0 10px'><b>Aquí faltan {quedan} bloque(s)</b> porque Gmail corta los "
+                              f"correos largos. El guion entero, con las mismas frases numeradas, está en la web:</div>"
+                              + _boton_web(doc.web, "📖 Leer el guion entero"), SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
+            t.append(f"(En el correo HTML faltan {quedan} bloque(s); el guion entero está en {doc.web})")
+        else:
+            url = _panel_url()
+            h.append(_tarjeta(f"<b>Faltan {quedan} bloque(s) de este guion</b> para que el correo no se corte. "
+                              + (f"Está entero en el panel: {_enlace(url)}" if url else "Está entero en la pestaña YouTube del panel."),
+                              SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
     doc.crudo("".join(h), t + [""])
+
+
+def web_url(p: dict) -> str:
+    """La página de la puerta en la copia web, si está configurada."""
+    try:
+        base = _cargar("hyt_estaticos").conf().get("HYT_ESTATICOS_URL", "").strip()
+    except Exception:   # noqa: BLE001
+        return ""
+    return f"{base.rstrip('/')}/p/{p['id']}.html" if base and p.get("id") else ""
 
 
 def _panel_url() -> str:
@@ -1212,6 +1228,7 @@ def componer(p: dict, cod: dict | None = None, previo: tuple = ()) -> dict:
 def _componer(p: dict, cod: dict | None, limite: int | None, previo: tuple = ()) -> dict:
     PU = _cargar("hyt_puertas")
     doc, cola, rec = Doc(limite), Doc(limite), {}
+    doc.web = cola.web = web_url(p) if limite is not None else ""
     if not previo and p.get("nota"):   # la puerta sustituye a otra: qué ha cambiado, arriba y en grande
         fondo, borde, color = SUAVE["bien"]
         previo = (f"🔁 {p['nota']}", _tabla(f"<tr><td style='padding:14px 16px;color:{color};font-size:16px;line-height:1.5;"
@@ -1241,6 +1258,11 @@ def _componer(p: dict, cod: dict | None, limite: int | None, previo: tuple = ())
         _c_datos(p, doc)
     else:
         doc.pre(p.get("texto", ""))
+    if (doc.recortado or cola.recortado) and doc.web:   # que nadie opine sin haberlo leído entero
+        doc.h.insert(0, _tarjeta("<div style='font-size:16px;font-weight:800;margin:0 0 6px'>📖 Este correo no lleva el guion entero</div>"
+                                 "<div style='font-size:15px;margin:0 0 10px'>Gmail corta los correos largos. Léelo entero en la web "
+                                 "antes de decidir; luego vuelve aquí para responder.</div>" + _boton_web(doc.web, "Leer el guion entero"),
+                                 SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
     botones, lineas, ayuda = _botones(p, cod, rec) if cod else ([], [], "")
     texto = f"{_nombre_canal(p['canal'])} · {TIPOS.get(p['tipo'], ('Puerta',))[0]}\n{p['titulo']}\n\n{doc.texto()}"
     if cola.t:
@@ -1917,9 +1939,8 @@ def ciclo() -> tuple:
     enviar_puertas()   # las que haya abierto una firma (la siguiente de la cadena)
     if int(time.strftime("%H")) >= RESUMEN_HORA:
         resumen()      # una vez al día por persona; solo si algo lleva más de RESUMEN_HORAS esperando
-    enviados = despachar()
-    _web()
-    return n, enviados
+    _web()             # antes de despachar: el enlace «Leer el guion entero» tiene que funcionar ya
+    return n, despachar()
 
 
 def _web() -> None:

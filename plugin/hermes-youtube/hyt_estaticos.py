@@ -144,7 +144,7 @@ ESTILO = """
 @media (prefers-color-scheme:dark){:root{--bg:#10161d;--papel:#18212b;--tinta:#e5ebf1;--tenue:#9ba8b5;--linea:#2b3947;--acento:#8fb0ff}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tinta);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding:20px 16px 48px}
-.caja{max-width:860px;margin:0 auto}
+.caja{max-width:1100px;margin:0 auto}
 h1{font-size:clamp(1.5rem,4vw,2.1rem);line-height:1.15;margin:0 0 4px}
 .sub{color:var(--tenue);margin:0 0 20px}
 h2{font-size:1.05rem;margin:28px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--linea)}
@@ -160,9 +160,27 @@ a.fila:hover,a.fila:focus-visible{border-color:var(--acento);outline:none}
 .filtros button{font:inherit;font-size:.9rem;border:1px solid var(--linea);background:var(--papel);color:var(--tinta);border-radius:999px;padding:5px 12px;cursor:pointer}
 .filtros button[aria-pressed=true]{background:var(--acento);border-color:var(--acento);color:var(--papel)}
 .volver{display:inline-block;margin:0 0 14px;color:var(--acento);font-weight:700;text-decoration:none}
-.estado{max-width:640px;margin:0 auto 12px;border:2px solid;border-radius:12px;padding:10px 14px;font-weight:700}
-.nota{max-width:640px;margin:0 auto 12px;color:var(--tenue);font-size:.9rem}
+.estado{margin:0 0 12px;border:2px solid;border-radius:12px;padding:10px 14px;font-weight:700}
+.nota{margin:0 0 12px;color:var(--tenue);font-size:.9rem}
 .vacio{color:var(--tenue)}
+html{scroll-padding-top:16px;scroll-behavior:smooth}
+.marco{max-width:1100px;margin:0 auto}
+.marco.con-menu{max-width:1400px;display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start}
+main{min-width:0}
+main h1{margin:0 0 12px}
+.menu{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;background:var(--papel);border:1px solid var(--linea);border-radius:12px;padding:10px 8px}
+.menu a{display:block;color:var(--tinta);text-decoration:none;border-radius:8px;padding:5px 10px;font-size:.92rem;line-height:1.3}
+.menu a.n1{font-weight:700;margin-top:4px}
+.menu a.n2{padding-left:24px;color:var(--tenue);font-size:.86rem}
+.menu a:hover{background:var(--bg)}
+.menu a[aria-current=true]{background:var(--acento);color:var(--papel)}
+@media (max-width:900px){
+ .marco.con-menu{display:block}
+ .menu{top:0;z-index:2;display:flex;gap:4px;overflow-x:auto;max-height:none;margin:0 -16px 14px;border-radius:0;border-width:0 0 1px;padding:8px 12px;white-space:nowrap}
+ .menu a{margin:0;flex:none}
+ .menu a.n2{display:none}
+ html{scroll-padding-top:64px}
+}
 """
 
 
@@ -172,6 +190,25 @@ def _pagina(titulo: str, cuerpo: str, guion: str = "") -> str:
             f"<title>{E_(titulo)}</title><style>{ESTILO}</style></head><body>{cuerpo}{guion}</body></html>")
 
 
+SECCION = re.compile(r"<div style='font-size:18px;font-weight:800;color:[^']*;margin:26px 0 10px;padding-bottom:6px;"
+                     r"border-bottom:2px solid[^']*'>(.*?)</div>"   # Doc.titulo
+                     r"|<td style='font-size:17px;font-weight:800;color:[^']*'>(.*?)</td>", re.S)   # el nombre de un bloque del guion
+
+
+def _con_menu(correo: str) -> tuple:
+    """(correo con un id en cada sección y en cada bloque del guion, menú [(nivel, id, texto)])."""
+    menu = []
+
+    def poner(m):
+        n = len(menu) + 1
+        if m.group(1) is not None:
+            menu.append((1, f"s{n}", re.sub(r"<[^>]+>", "", m.group(1)).strip()))
+        else:
+            menu.append((2, f"s{n}", re.sub(r"<[^>]+>", "", m.group(2)).replace("★", "").strip()))
+        return m.group(0).replace("<div ", f"<div id='s{n}' ", 1).replace("<td ", f"<td id='s{n}' ", 1)
+    return SECCION.sub(poner, correo), menu
+
+
 def _pagina_puerta(p: dict, correo: str, reconstruida: bool) -> str:
     texto, tono = _estado(p)
     fondo, borde, color = COLOR[tono]
@@ -179,13 +216,24 @@ def _pagina_puerta(p: dict, correo: str, reconstruida: bool) -> str:
     detalle = f": «{str(dec['texto']).strip()[:300]}»" if dec.get("texto") and p.get("tipo") != "elegir-version" else ""
     dia, hora = _fecha(p.get("creada", ""))
     v = video(p)
-    cuerpo = (f"<div class='caja'><a class='volver' href='../index.html'>← Todas las propuestas</a></div>"
-              + (f"<h1 class='estado' style='border:0;padding:0;font-size:1.4rem'>{E_(v)}</h1>" if v else "")
+    correo = correo.replace("max-width:640px", "max-width:none")   # en la web, todo el ancho de la columna
+    correo, menu = _con_menu(correo)
+    enlaces = "".join(f"<a href='#{i}' class='n{nivel}'>{texto_}</a>" for nivel, i, texto_ in menu)   # el texto ya viene escapado
+    nav = (f"<nav class='menu' aria-label='Secciones'><a href='#arriba' class='n1'>Resumen</a>{enlaces}</nav>" if menu else "")
+    cabeza = (f"<a class='volver' href='../index.html'>← Todas las propuestas</a>"
+              + (f"<h1>{E_(v)}</h1>" if v else "")
               + f"<div class='estado' style='background:{fondo};border-color:{borde};color:{color}'>{E_(texto + detalle)}</div>"
               f"<p class='nota'>Propuesta del {E_(_dia(dia).lower())} a las {E_(hora)}."
               + (" Reconstruida al publicarla: el correo original no se guardó y puede reflejar cambios posteriores." if reconstruida else "")
-              + f"</p>{correo}")
-    return _pagina(v or p.get("titulo", "Propuesta"), cuerpo)
+              + "</p>")
+    cuerpo = (f"<div class='marco{' con-menu' if nav else ''}' id='arriba'>{nav}<main>{cabeza}{correo}</main></div>")
+    guion = ("<script>(()=>{const as=[...document.querySelectorAll('.menu a')];if(!as.length)return;"
+             "const obj=as.map(a=>document.getElementById(a.hash.slice(1))).filter(Boolean);"
+             "const marcar=()=>{let k=0;obj.forEach((o,i)=>{if(o.getBoundingClientRect().top<120)k=i});"
+             "as.forEach(a=>a.removeAttribute('aria-current'));const a=as.find(x=>x.hash==='#'+obj[k].id);"
+             "if(a){a.setAttribute('aria-current','true');a.scrollIntoView({block:'nearest',inline:'nearest'})}};"
+             "addEventListener('scroll',marcar,{passive:true});marcar()})();</script>")
+    return _pagina(v or p.get("titulo", "Propuesta"), cuerpo, guion)
 
 
 def video(p: dict) -> str:

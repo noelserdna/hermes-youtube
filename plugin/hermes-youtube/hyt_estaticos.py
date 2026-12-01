@@ -177,12 +177,27 @@ def _pagina_puerta(p: dict, correo: str, reconstruida: bool) -> str:
     dec = p.get("decision") or {}
     detalle = f": «{str(dec['texto']).strip()[:300]}»" if dec.get("texto") and p.get("tipo") != "elegir-version" else ""
     dia, hora = _fecha(p.get("creada", ""))
+    v = video(p)
     cuerpo = (f"<div class='caja'><a class='volver' href='../index.html'>← Todas las propuestas</a></div>"
-              f"<div class='estado' style='background:{fondo};border-color:{borde};color:{color}'>{E_(texto + detalle)}</div>"
+              + (f"<h1 class='estado' style='border:0;padding:0;font-size:1.4rem'>{E_(v)}</h1>" if v else "")
+              + f"<div class='estado' style='background:{fondo};border-color:{borde};color:{color}'>{E_(texto + detalle)}</div>"
               f"<p class='nota'>Propuesta del {E_(_dia(dia).lower())} a las {E_(hora)}."
               + (" Reconstruida al publicarla: el correo original no se guardó y puede reflejar cambios posteriores." if reconstruida else "")
               + f"</p>{correo}")
-    return _pagina(p.get("titulo", "Propuesta"), cuerpo)
+    return _pagina(v or p.get("titulo", "Propuesta"), cuerpo)
+
+
+def video(p: dict) -> str:
+    """El título del vídeo del que trata la puerta (el elegido o, antes, el tema); vacío si no trata de uno."""
+    if not p.get("encargo"):
+        return ""
+    try:
+        E = _cargar("hyt_encargos")
+        enc = E.leer(p["canal"], p["encargo"])
+        t = _cargar("hyt_videos")._titulo(p["canal"], enc)
+        return "" if t == enc.get("id") else str(t)
+    except Exception:   # noqa: BLE001
+        return ""
 
 
 def _ronda(p: dict) -> str:
@@ -214,8 +229,8 @@ def _indice(filas: list) -> str:
                 f"<a class='fila' href='p/{p['id']}.html' data-tipo='{E_(p['tipo'])}' data-estado='{E_(p.get('estado', ''))}'>"
                 f"<span class='hora'>{E_(_fecha(p.get('creada', ''))[1])}</span>"
                 f"<span class='icono' aria-hidden='true'>{E_(PU.EMOJI.get(p['tipo'], '🚪'))}</span>"
-                f"<span class='que'><span class='titulo'>{E_(p.get('titulo', ''))}</span><br>"
-                f"<span class='meta'>{E_(' · '.join(x for x in (canal, HC.TIPOS.get(p['tipo'], ('Puerta',))[0], _ronda(p)) if x))}</span><br>"
+                f"<span class='que'><span class='titulo'>{E_(video(p) or p.get('titulo', ''))}</span><br>"
+                f"<span class='meta'>{E_(' · '.join(x for x in (HC.TIPOS.get(p['tipo'], ('Puerta',))[0], canal, _ronda(p)) if x))}</span><br>"
                 f"{_chip(texto, tono)}</span></a>")
         partes.append("</section>")
     partes.append("</div>")

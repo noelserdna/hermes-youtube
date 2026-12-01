@@ -1001,7 +1001,8 @@ def _c_version(p: dict, doc: Doc, cola: Doc) -> None:
     datos = [(g, (_json(g["carpeta"] / "paquete.json") or {})) for g in gem]
     med = [(g, paq, _medidas(g["carpeta"], paq)) for g, paq in datos]
     doc.parrafo("Hay dos versiones del mismo vídeo: " + " y ".join(
-        f"{g['letra']} ({g.get('version', '')})" for g in gem) + ". Elige con cuál se sigue; la otra se descarta.", fuerte=True)
+        f"{g['letra']}, {VERSIONES.get(g.get('version', ''), g.get('version', ''))}" for g in gem)
+        + ". Elige con cuál se sigue; la otra se descarta.", fuerte=True)
     # la vista previa: una si las dos llevan el mismo título y miniatura; si no, una por versión
     vistas = []
     for g, paq, m in med:
@@ -1166,6 +1167,24 @@ def _cuando(slug: str) -> str:
         return time.strftime("%d-%m %H:%M", time.localtime())
 
 
+VERSIONES = {"propia": "solo con el material del canal", "investigada": "con investigación en YouTube y la web"}
+
+
+def version_de(p: dict) -> str:
+    """«Versión B · con investigación en YouTube y la web» si la puerta es de una de las dos versiones de un guion."""
+    if p.get("tipo") == "elegir-version" or not p.get("encargo"):
+        return ""
+    try:
+        enc = _cargar("hyt_encargos").leer(p["canal"], p["encargo"])
+    except Exception:   # noqa: BLE001
+        return ""
+    v = enc.get("version") or ""
+    if not v:
+        return ""
+    return " · ".join(x for x in (f"Versión {enc['version_letra']}" if enc.get("version_letra") else "Versión",
+                                  VERSIONES.get(v, v)) if x)
+
+
 def _chips(p: dict) -> list:
     """Lo que va en la cabecera: puerta de la cadena, ronda y a quién espera (papel y nombres)."""
     papel = p.get("papel") or "marketing"
@@ -1174,7 +1193,8 @@ def _chips(p: dict) -> list:
         tope = _cargar("hyt_encargos").rondas_max(p["canal"])
     except Exception:   # noqa: BLE001
         tope = 0
-    return [f"Puerta {int(p.get('indice') or 0) + 1} de {p.get('total')}" if int(p.get("total") or 1) > 1 and int(p.get("indice") or 0) >= 0 else "",
+    return [version_de(p),
+            f"Puerta {int(p.get('indice') or 0) + 1} de {p.get('total')}" if int(p.get("total") or 1) > 1 and int(p.get("indice") or 0) >= 0 else "",
             (f"Ronda {p['ronda']}" + (f" de {tope}" if tope else "")) if p.get("ronda") else "",
             f"Espera a: {papel}" + (f" ({', '.join(nombres)})" if nombres else "")]
 

@@ -200,6 +200,14 @@ def video(p: dict) -> str:
         return ""
 
 
+def _version(p: dict) -> str:
+    v = _cargar("hyt_correo").version_de(p)
+    if not v:
+        return ""
+    return _chip(v, "nada") if "Versión A" in v or "material" in v else (
+        f"<span class='chip' style='background:#f5e3f7;border-color:#d9a6df;color:#6b1173'>{E_(v)}</span>")
+
+
 def _ronda(p: dict) -> str:
     return f"ronda {p['ronda']}" if p.get("ronda") else ""
 
@@ -231,7 +239,7 @@ def _indice(filas: list) -> str:
                 f"<span class='icono' aria-hidden='true'>{E_(PU.EMOJI.get(p['tipo'], '🚪'))}</span>"
                 f"<span class='que'><span class='titulo'>{E_(video(p) or p.get('titulo', ''))}</span><br>"
                 f"<span class='meta'>{E_(' · '.join(x for x in (HC.TIPOS.get(p['tipo'], ('Puerta',))[0], canal, _ronda(p)) if x))}</span><br>"
-                f"{_chip(texto, tono)}</span></a>")
+                f"{_chip(texto, tono)}{_version(p)}</span></a>")
         partes.append("</section>")
     partes.append("</div>")
     guion = ("<script>document.querySelectorAll('.filtros button').forEach(b=>b.onclick=()=>{const f=b.dataset.f;"

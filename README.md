@@ -130,6 +130,11 @@ Las frases del guion van numeradas, así que el comentario puede ser tan concret
 decide quien tiene el papel de esa puerta, y solo con el código de un solo uso de su botón: ningún agente puede
 aprobar en nombre de nadie. Los datos se verifican en el panel web, uno a uno: verificado, corregido o eliminado.
 
+Además del correo, todo lo propuesto se puede leer en una web privada: un índice por fecha y una página por puerta,
+igual que el correo pero sin botones, con su estado (esperando, aprobada, cambios pedidos, rechazada). La máquina la
+genera y la manda por ssh a un servidor de estáticos con inicio de sesión (`hyt_estaticos.py` y
+`estaticos/recibir.sh`, que solo deja pasar ficheros estáticos). Se activa con `estaticos.env`, junto a `correo.env`.
+
 ## Por qué suena a la persona y no a una IA
 
 - **Corpus, no adjetivos.** El guionista recibe fragmentos reales del presentador y guiones suyos enteros, no una
@@ -226,6 +231,7 @@ configuración de un canal.
 | `executors/` | Claude Code y Hermes |
 | `guardia/` | Lo que la coordinadora puede hacer sola, con aprobación o nunca |
 | `local.sh` | Ejecuta una pipeline en una máquina, sin Hermes |
+| `estaticos/` | El receptor de la copia en web, para el servidor de estáticos |
 | `tests/` | Todas las pruebas, sin IA ni red |
 
 ## Créditos

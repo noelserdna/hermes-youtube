@@ -1241,6 +1241,10 @@ def enviar_puerta(p: dict) -> dict:
     if cod:
         cod["deshacer"] = secrets.token_urlsafe(12)
     m = componer(p, cod)
+    try:   # la copia en web (sin botones) se guarda tal como se propone hoy
+        _cargar("hyt_estaticos").instantanea(p)
+    except Exception:   # noqa: BLE001 — la web nunca frena el correo
+        pass
     for _, correo in a:
         encolar(p["canal"], correo, m["asunto"], m["texto"], m["html"], tipo="puerta", puerta=p["id"])
     return {"codigos": cod, "hash": _hash(p), "enviado": B.ahora(), "a": [c for _, c in a]}
@@ -1881,8 +1885,10 @@ def resumen() -> int:
 
 
 def ciclo() -> tuple:
-    """(recogidos, enviados). Recoge, envía las puertas abiertas, firma lo vencido, cuenta lo firmado y despacha."""
+    """(recogidos, enviados). Recoge, envía las puertas abiertas, firma lo vencido, cuenta lo firmado y despacha.
+    Al final, la copia en web (hyt_estaticos), que se publica sola si está configurada y algo cambió."""
     if not activo():
+        _web()
         return 0, 0
     n = recoger()
     enviar_puertas()
@@ -1891,7 +1897,16 @@ def ciclo() -> tuple:
     enviar_puertas()   # las que haya abierto una firma (la siguiente de la cadena)
     if int(time.strftime("%H")) >= RESUMEN_HORA:
         resumen()      # una vez al día por persona; solo si algo lleva más de RESUMEN_HORAS esperando
-    return n, despachar()
+    enviados = despachar()
+    _web()
+    return n, enviados
+
+
+def _web() -> None:
+    try:
+        _cargar("hyt_estaticos").ciclo()
+    except Exception as e:   # noqa: BLE001 — la web nunca frena el correo
+        print(f"hermes-youtube: copia en web: {e}", file=sys.stderr)
 
 
 def prueba(slug: str) -> int:

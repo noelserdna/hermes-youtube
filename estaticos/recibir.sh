@@ -3,8 +3,10 @@
 # de la máquina de Hermes: en authorized_keys va atado con command= y con la carpeta de destino como único argumento,
 # fijado allí (la máquina no elige nada):
 #
-#   command="/ruta/recibir-hyt.sh /ruta/del/sitio/zona-privada/seo-youtube",restrict,from="IP de la máquina" ssh-ed25519 …
+#   command="/ruta/recibir-hyt.sh /ruta/del/sitio/zona-privada/seo-youtube /ruta/temporal",restrict,from="IP de la máquina" ssh-ed25519 …
 #
+# La ruta temporal (opcional) es donde se prepara el sitio antes de cambiarlo de golpe: fuera de lo que se sirve y en el
+# mismo disco que el destino. Sin ella, se usa la carpeta del destino.
 # Entrada: un tar.gz por la entrada estándar. Solo deja pasar ficheros estáticos (html, css, js, json, svg, png, txt,
 # woff2), sin nada oculto, sin enlaces y sin scripts de servidor (.node.js, .php, .py). Si algo no cuadra, no toca lo
 # publicado. La carpeta de destino debe estar en una zona con inicio de sesión: este script no protege nada.
@@ -14,7 +16,7 @@ DEST="${1:?falta la carpeta de destino (se fija en authorized_keys)}"
 case "$DEST" in /*) ;; *) echo "el destino debe ser una ruta absoluta" >&2; exit 1 ;; esac
 MAX=$((20 * 1024 * 1024))
 umask 022
-T="$(mktemp -d "$(dirname "$DEST")/.hyt-web.XXXXXX")"
+T="$(mktemp -d "${2:-$(dirname "$DEST")}/.hyt-web.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 head -c $((MAX + 1)) > "$T/in.tgz"
 [ "$(wc -c < "$T/in.tgz")" -le "$MAX" ] || { echo "rechazado: más de 20 MB" >&2; exit 1; }

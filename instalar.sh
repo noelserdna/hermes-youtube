@@ -95,7 +95,11 @@ if ! existe yt-estacion; then
   copiar_modelo yt-estacion
 fi
 carta yt-estacion
-"$HERMES" -p yt-estacion tools disable web browser image_gen tts computer_use cronjob delegation code_execution connections memory >/dev/null 2>&1 || true
+"$HERMES" -p yt-estacion tools disable web browser image_gen tts computer_use cronjob delegation code_execution connections memory mobile_device >/dev/null 2>&1 || true
+sin_plugins_sobrantes() {   # Hermes ≥1.0 instala plugins por defecto en cada perfil (móvil, mensajería): un agente de etapa no los necesita
+  for pl in hermes-mobile-app-connector qqbot weixin; do "$HERMES" -p "$1" plugins disable "$pl" >/dev/null 2>&1 || true; done
+}
+sin_plugins_sobrantes yt-estacion
 # Hermes corta los comandos en primer plano a los 420 s salvo que el perfil suba TERMINAL_MAX_FOREGROUND_TIMEOUT
 # (en .env) y timeouts.tools.*: sin esto, una etapa de Claude de más de 7 min se pierde.
 env_linea() {   # env_linea <perfil> <CLAVE> <valor>: pone o cambia la línea sin tocar el resto del .env
@@ -122,10 +126,11 @@ for P in $ROLES; do
   # solo material propio, sin web; la excepción es quien investiga la versión con fuentes externas (búsqueda y lectura)
   if [ "$P" = yt-investigador-web ]; then
     "$HERMES" -p "$P" tools enable web >/dev/null 2>&1 || true
-    "$HERMES" -p "$P" tools disable browser image_gen tts computer_use cronjob delegation >/dev/null 2>&1 || true
+    "$HERMES" -p "$P" tools disable browser image_gen tts computer_use cronjob delegation mobile_device >/dev/null 2>&1 || true
   else
-    "$HERMES" -p "$P" tools disable web browser image_gen tts computer_use cronjob delegation >/dev/null 2>&1 || true
+    "$HERMES" -p "$P" tools disable web browser image_gen tts computer_use cronjob delegation mobile_device >/dev/null 2>&1 || true
   fi
+  sin_plugins_sobrantes "$P"
   env_linea "$P" TERMINAL_MAX_FOREGROUND_TIMEOUT 2400
   for kv in "terminal.timeout 2400" "terminal.lifetime_seconds 2400" "timeouts.tools.sequential_call 2400" \
             "timeouts.tools.concurrent_batch 2400" "display.language es"; do

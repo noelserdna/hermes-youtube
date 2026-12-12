@@ -289,6 +289,11 @@ r = enviados()[-1]; assert "Ya tienes una propuesta de temas esperando" in r["te
 assert llega("marta@ejemplo.com", "Re: temas", "2\n\nEl lun, 16 nov 2026, hermes escribió:\n> 1. Arroz negro", mid(r)) == f"decidida {g} (algunas)"
 p = PU.leer(g); assert p["decision"]["texto"] == "2" and p["decision"]["actor"]["medio"] == "email" and p["firmar_en"] - time.time() > 1500
 '
+caso "la cita se corta aunque Gmail parta «On … wrote:» en dos líneas (o «El … escribió:» en tres)" '
+assert HC._sin_cita("1\r\n\r\nOn Sat, Dec 12, 2026 09:53 AM, Hermes YouTube <seoyoutube@ejemplo.es>\r\nwrote:\r\n\r\n> 1. Arroz negro\r\n> 2. Arroz") == "1"
+assert HC._sin_cita("2, 3\n\nEl sáb, 12 dic 2026 a las 9:53, Hermes YouTube\n(<seoyoutube@ejemplo.es>)\nescribió:\n\n4. Paella") == "2, 3"
+assert HC._sin_cita("Once upon a time\nOn top of that, quita la frase 3") == "Once upon a time\nOn top of that, quita la frase 3"
+assert HC.eleccion_en({"tipo": "elegir-temas"}, "1\r\n\r\nOn Sat, Dec 12, 2026 09:53 AM, Hermes YouTube <x@ejemplo.es>\r\nwrote:\r\n\r\n> 3. Otro") == "1"'
 caso "elegir título: títulos con sus caracteres y su corte en móvil, ideas de miniatura y recomendación; el botón ELEGIR ya lleva la pareja recomendada" '
 e = next(x for x in E.listar("demo") if x["pipeline"] == "titulo-miniatura" and x["params"]["tema"] == "Arroz al horno"); d = E.carpeta("demo", e["id"])
 B.escribir(d / "opciones.json", {"brief": {"promesa": "Arroz al horno que no se seca", "palabras_clave": ["arroz"]},

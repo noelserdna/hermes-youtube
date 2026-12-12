@@ -1454,10 +1454,12 @@ def _pendientes_de(suyos: list) -> list:
 # ── entrada ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 def _sin_cita(texto: str) -> str:
     """Lo que escribió la persona: sin la cita del correo anterior ni la firma."""
-    out = []
-    for l in texto.splitlines():
-        if l.startswith(">") or re.match(r"^(El|On) .{5,160}(escribió|wrote):\s*$", l) or l.strip() in ("--", "-- ") \
-                or re.match(r"^-{2,}\s*(Mensaje original|Original Message)", l, re.I):
+    out, lineas = [], texto.splitlines()
+    for i, l in enumerate(lineas):
+        # «On … wrote:» puede venir partido en dos o tres líneas (Gmail corta a ~78 caracteres)
+        if l.startswith(">") or l.strip() in ("--", "-- ") or re.match(r"^-{2,}\s*(Mensaje original|Original Message)", l, re.I) \
+                or any(re.match(r"^(El|On) .{5,300}(escribió|wrote):\s*$", " ".join(x.strip() for x in lineas[i:i + n]))
+                       for n in (1, 2, 3) if re.match(r"^(El|On) ", l)):
             break
         out.append(l)
     return "\n".join(out).strip()

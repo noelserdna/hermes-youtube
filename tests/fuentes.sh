@@ -19,7 +19,7 @@ printf 'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nEl arroz\n\n00:01:58.000 --> 00
 printf '# V02 - Sofrito\n\n[0:00:00]\nEl sofrito es paciencia y fuego bajo, nada más, y quien te diga otra cosa no ha hecho uno bueno en su vida.\n\n[0:00:40]\n%s\n' "$(frase 140)" > "$O/V02 - Sofrito.txt"
 printf '# V03 - Caldo\n\n[0:00:00]\nUn caldo se hace con huesos, verdura y tiempo, y no hay atajo que valga para sacarle el sabor de verdad.\n' > "$O/V03 - Caldo.txt"
 cat "$O/V01 - Arroz suelto.txt" "$O/V02 - Sofrito.txt" "$O/V03 - Caldo.txt" > "$O/Todo junto.txt"
-(cd "$T/origen" && zip -qr "$T/charlas.zip" Charlas)
+python3 -c 'import shutil, sys; shutil.make_archive(sys.argv[1], "zip", sys.argv[2], "Charlas")' "$T/charlas" "$T/origen"   # sin depender del programa zip
 
 si "carga desde una carpeta" "$F cargar cocina '$O' --coleccion charlas --tipo guionizado"
 J="$C/fuentes/charlas"; I="$C/fuentes/indice.json"

@@ -136,6 +136,8 @@ def validar(cfg: dict) -> list:
         e.append("idioma: código de idioma, con país si hace falta (es, es-ES, en-US…)")
     if not _zona_valida(str(cfg.get("zona_horaria", ""))):
         e.append("zona_horaria: no la reconozco (p. ej. Europe/Madrid)")
+    if "web" in cfg and not isinstance(cfg["web"], bool):
+        e.append("web: true o false (si sus propuestas salen en la copia web; false para un canal de pruebas)")
     pilares = cfg.get("pilares", [])
     if not isinstance(pilares, list):
         e.append("pilares: una lista de {\"id\", \"nombre\", \"tipo\": \"pilar|prueba\"}")

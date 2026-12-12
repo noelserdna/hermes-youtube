@@ -298,6 +298,14 @@ def _indice(filas: list) -> str:
     return _pagina("Propuestas de YouTube", "".join(partes), guion)
 
 
+def en_web(slug: str) -> bool:
+    """Un canal sale en la web salvo que su configuración diga web: false (un canal de pruebas)."""
+    try:
+        return _cargar("hyt_canales").leer(slug).get("web", True) is not False
+    except Exception:   # noqa: BLE001
+        return True
+
+
 def generar() -> Path:
     """Rehace el sitio entero en <home>/estaticos/sitio/ (las páginas salen de las instantáneas). Devuelve la carpeta."""
     PU = _cargar("hyt_puertas")
@@ -306,7 +314,7 @@ def generar() -> Path:
     if nuevo.exists():
         _borrar(nuevo)
     (nuevo / "p").mkdir(parents=True)
-    filas = [p for p in PU.puertas(ESTADOS) if re.fullmatch(r"[a-z0-9][a-z0-9_-]*", p.get("id", ""))]
+    filas = [p for p in PU.puertas(ESTADOS) if re.fullmatch(r"[a-z0-9][a-z0-9_-]*", p.get("id", "")) and en_web(p.get("canal", ""))]
     for p in filas:
         correo, reconstruida = _instantanea_de(p)
         (nuevo / "p" / f"{p['id']}.html").write_text(_pagina_puerta(p, correo, reconstruida))

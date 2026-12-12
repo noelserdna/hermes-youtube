@@ -55,6 +55,15 @@ s = W.generar()
 assert "Reconstruida" in (s / "p" / f"{g}.html").read_text()
 assert not (s / "p" / f"{g2}.html").exists()
 assert all(W.PUBLICABLE.match(f) for f in W.ficheros(s)) and "index.html" in W.ficheros(s)'
+caso "un canal con web: false (de pruebas) no sale en la web" '
+import hyt_canales as C
+C.alta("pruebas", "Canal de pruebas", "Nadie")
+C.config("pruebas", "web", False)
+g = PU.abrir("pruebas", None, "decision", "Propuesta de prueba secreta", "texto", "nada")["id"]
+s = W.generar()
+assert "Propuesta de prueba secreta" not in (s / "index.html").read_text() and not (s / "p" / f"{g}.html").exists()
+try: C.config("pruebas", "web", "no"); assert False
+except Exception: pass'
 caso "publicar: manda un tar.gz con solo ficheros publicables; si nada cambió no vuelve a mandar; un fallo no marca publicado" '
 os.environ["HYT_ESTATICOS_DESTINO"] = "web@servidor"
 llegado = []

@@ -119,6 +119,23 @@ f, (a, b) = gemelos("tarifas dos")
 e = enc(b); e["estado"] = "parado"; E.guardar("demo", e)
 g = correr(a)["puerta"]; assert PU.leer(g)["tipo"] == "revision"          # el otro ya estaba parado: sigue solo
 '
+caso "si sigue solo porque el otro falló, su correo lo dice (qué versión no salió y por qué); tras elegir, no" '
+import hyt_correo as HC, hyt_canales as C
+f, (a, b) = gemelos("aviso solo")
+e = enc(b); e["estado"] = "parado"; E.guardar("demo", e)
+B.anotar(C.carpeta("demo") / "etapas.jsonl", {"encargo": b, "etapa": "documentar", "resultado": "failed",
+         "motivo": "material insuficiente: 300 palabras útiles y hacen falta 780. Propuesta: ampliar el material"})
+g = correr(a)["puerta"]
+s = HC.gemelo_sin_salir(PU.leer(g)); m = HC.componer(PU.leer(g), None)
+assert "La versión B" in s and "material insuficiente" in s and "Propuesta" not in s and "no hay que elegir" in s, s
+assert "Solo llega una versión" in m["html"] and "material insuficiente" in m["texto"]
+f, (a, b) = gemelos("aviso elegido")
+correr(a); correr(b); ge = abiertas(a)[0]["id"]
+decide(ge, "marta", "algunas", "B")
+PU.firmar(ge) if PU.leer(ge)["estado"] == "decidida" else None
+gb = [p for p in abiertas(b) if p["tipo"] == "revision"]
+assert gb and HC.gemelo_sin_salir(gb[0]) == ""
+'
 caso "en la lista de vídeos los gemelos son un solo vídeo: «Eligiendo versión» y luego la versión elegida" '
 import hyt_videos as V
 f, (a, b) = gemelos("lista única")

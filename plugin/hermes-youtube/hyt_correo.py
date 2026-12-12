@@ -1179,6 +1179,49 @@ def _cuando(slug: str) -> str:
 VERSIONES = {"propia": "solo con el material del canal", "investigada": "con investigación en YouTube y la web"}
 
 
+def gemelo_sin_salir(p: dict) -> str:
+    """Si esta versión sigue sola porque la otra falló o se descartó (no porque se eligiera), qué le pasó a la otra:
+    «La versión A (solo con el material del canal) no ha salido: …». Si no, «»."""
+    if p.get("tipo") == "elegir-version" or not p.get("encargo"):
+        return ""
+    E = _cargar("hyt_encargos")
+    try:
+        enc = E.leer(p["canal"], p["encargo"])
+    except Exception:   # noqa: BLE001
+        return ""
+    if not enc.get("gemelos") or not enc.get("gemelos_resuelto"):
+        return ""
+    frases = []
+    for x in enc["gemelos"]:
+        if x == enc["id"]:
+            continue
+        try:
+            o = E.leer(p["canal"], x)
+        except Exception:   # noqa: BLE001
+            continue
+        motivo = str(o.get("descartado_motivo") or "")
+        if o.get("estado") not in ("parado", "descartado") or motivo.startswith("se eligió la versión"):
+            continue   # sigue en marcha, o se descartó porque una persona eligió esta
+        if not motivo:
+            ruta = _cargar("hyt_canales").carpeta(p["canal"]) / "etapas.jsonl"
+            fallos = []
+            for l in (ruta.read_text(encoding="utf-8").splitlines() if ruta.exists() else []):
+                try:
+                    r = json.loads(l)
+                except ValueError:
+                    continue
+                if r.get("encargo") == x and r.get("resultado") == "failed":
+                    fallos.append(r)
+            motivo = str((fallos[-1] if fallos else {}).get("motivo") or "")
+        motivo = re.split(r"(?<=[.)])\s+Propuesta:", motivo)[0].strip()[:220]
+        quien = f"La versión {o['version_letra']}" if o.get("version_letra") else "La otra versión"
+        v = VERSIONES.get(o.get("version") or "", "")
+        frases.append(f"{quien}{f' ({v})' if v else ''} no ha salido" + (f": {motivo}" if motivo else "."))
+    if not frases:
+        return ""
+    return " ".join(frases) + " Solo hay esta versión, así que no hay que elegir: revísala como siempre."
+
+
 def version_de(p: dict) -> str:
     """«Versión B · con investigación en YouTube y la web» si la puerta es de una de las dos versiones de un guion."""
     if p.get("tipo") == "elegir-version" or not p.get("encargo"):
@@ -1316,8 +1359,12 @@ def _componer(p: dict, cod: dict | None, limite: int | None, previo: tuple = (),
                                  f"en {'otros ' + str(n) + ' correos' if n > 1 else 'otro correo'}</div>"
                                  "<div style='font-size:15px'>Gmail corta los correos largos. Aquí tienes todo lo demás y los botones para decidir; "
                                  "léelo entero allí antes de decidir.</div>", SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
+    sola = gemelo_sin_salir(p)
+    if sola:   # la otra versión no salió: que no busque con qué comparar
+        doc.h.insert(0, _tarjeta(f"<div style='font-size:16px;font-weight:800;margin:0 0 6px'>ℹ️ Solo llega una versión</div>"
+                                 f"<div style='font-size:15px'>{E_(sola)}</div>", SUAVE["ojo"][1], fondo=SUAVE["ojo"][0]))
     botones, lineas, ayuda = _botones(p, cod, rec) if cod else ([], [], "")
-    texto = f"{_nombre_canal(p['canal'])} · {TIPOS.get(p['tipo'], ('Puerta',))[0]}\n{p['titulo']}\n\n{doc.texto()}"
+    texto = f"{_nombre_canal(p['canal'])} · {TIPOS.get(p['tipo'], ('Puerta',))[0]}\n{p['titulo']}\n\n" + (f"ℹ️ {sola}\n\n" if sola else "") + doc.texto()
     if cola.t:
         texto += "\n\n" + cola.texto()
     if lineas:

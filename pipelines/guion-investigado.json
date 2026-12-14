@@ -112,7 +112,7 @@
       "perfil": "yt-guionista",
       "skill": "describir",
       "ejecutor": "hermes",
-      "max_runtime": "5m",
+      "max_runtime": "12m",
       "salida": "descripcion.json",
       "prepara": [
         "descripcion"

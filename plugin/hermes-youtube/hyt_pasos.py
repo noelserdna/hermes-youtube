@@ -752,6 +752,33 @@ def revisar_paquete(slug: str, d: Path) -> list:
     return avisos
 
 
+def refrescar_frases(guion: str, datos: list) -> int:
+    """Tras cada ronda de ajustes, la frase de cada dato es la del guion de AHORA: la que lleva sus mismas marcas [n]
+    (tantas frases como tenía la vieja). Si ya no está, queda vacía y marcada, para que nadie verifique una frase que
+    no se va a grabar. Devuelve cuántas cambiaron."""
+    fs = [x for x in T.frases(guion) if not x.startswith("#")]
+    llano = lambda s: re.sub(r"\s+", " ", s).strip()
+    cuerpo = llano(" ".join(fs))
+    n = 0
+    for x in datos:
+        vieja = str(x.get("frase") or "")
+        if not vieja or llano(vieja) in cuerpo:
+            continue
+        marcas = re.findall(r"\[\d+\]", vieja)
+        k = max(1, len([y for y in T.frases(vieja) if y.strip()]))
+        donde = [i for i, s in enumerate(fs) if marcas and all(m in s for m in marcas)]
+        if not donde and marcas:   # las marcas pueden haber quedado en frases vecinas: la última que lleve alguna
+            donde = [i for i, s in enumerate(fs) if any(m in s for m in marcas)][-1:]
+        if donde:
+            i = donde[0]
+            x["frase"] = " ".join(fs[max(0, i - k + 1):i + 1])
+            x.pop("sin_frase", None)
+        else:
+            x.update(frase="", sin_frase=True, frase_antes=vieja)
+        n += 1
+    return n
+
+
 def t_paquete(slug: str, d: Path, enc: dict) -> dict:
     """Monta el paquete: lo que verá la persona y lo que se exportará."""
     cfg = C.leer(slug)
@@ -764,6 +791,9 @@ def t_paquete(slug: str, d: Path, enc: dict) -> dict:
         previos = (_json(d / "paquete.json", {}) or {}).get("arreglos") or []
         arreglos = previos + [a for a in arreglos if a not in previos]
     m = T.medidas(guion, r["ppm"])
+    datos = (_json(d / "datos.json", {}) or {}).get("datos") or []
+    if datos and refrescar_frases(guion, datos):   # los ajustes cambian frases: los datos apuntan a las de ahora
+        _guardar(d / "datos.json", {"datos": datos})
     el = _json(d / "eleccion.json", {}) or {}
     cierre = _json(d / "cierre.json", {}) or {}
     avisos = revisar_paquete(slug, d)
@@ -781,7 +811,7 @@ def t_paquete(slug: str, d: Path, enc: dict) -> dict:
         "guion": {"palabras": m["palabras"], "minutos": m["minutos"],
                   "minutos_a_ritmo_medido": T.minutos(m["palabras"], medido) if medido else None,
                   "frases": m["frases"], "media_frase": m["media"]},
-        "datos": (_json(d / "datos.json", {}) or {}).get("datos") or [],
+        "datos": datos,
         "revision": {"nota": R.nota(avisos), "graves": sum(1 for a in avisos if a["grave"]), "avisos": avisos},
         "arreglos": arreglos,
         "editor": {"veredicto": cierre.get("veredicto", ""), "notas": cierre.get("notas") or []},

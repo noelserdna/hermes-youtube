@@ -217,6 +217,18 @@ deja("verificacion.json", {"cambios": [], "datos": [
 r = S.t_datos("cocina", d, {}); x = {y["dato"]: y for y in lee("datos.json")["datos"]}
 assert [x[k]["estado"] for k in ("por enlace", "por marca", "sin comprobar", "contradicción")] == ["verificado", "verificado", "pendiente", "pendiente"], x
 assert x["por enlace"]["verificado_por"] == "código" and "verificados por el código" in r["resumen"], r'
+caso "tras los ajustes, cada dato apunta a la frase de ahora (por sus marcas [n]); la que se quitó queda marcada" '
+g = "## intro\nCon los servicios de IA que usas, ¿qué ocurre? No sabes cómo decide el modelo y cambia sin avisar [8].\nOtra frase [9].\n"
+ds = [{"dato": "a", "frase": "Con la IA tradicional, ¿qué ocurre? No sabes cómo decide el modelo y cambia sin avisar [8]."},
+      {"dato": "b", "frase": "Otra frase [9]."},
+      {"dato": "c", "frase": "Eso lo vemos en otro vídeo."},
+      {"dato": "d", "frase": ""}]
+assert S.refrescar_frases(g, ds) == 2
+assert ds[0]["frase"] == "Con los servicios de IA que usas, ¿qué ocurre? No sabes cómo decide el modelo y cambia sin avisar [8].", ds[0]
+assert ds[1]["frase"] == "Otra frase [9]." and "sin_frase" not in ds[1]
+assert ds[2]["frase"] == "" and ds[2]["sin_frase"] and ds[2]["frase_antes"] == "Eso lo vemos en otro vídeo."
+assert ds[3] == {"dato": "d", "frase": ""}
+'
 caso "paquete: el código arregla solo las cifras y los signos antes de la revisión, y lo apunta" '
 deja("guion.md", "## intro\nEl arroz no se pasa por el tiempo. Se pasa por el agua; son 2 tazas.\n## cierre\nEso es el agua.\n")
 deja("eleccion.json", {"titulo": "x"}); deja("cierre.json", {}); deja("material.json", {"material": [{"n": 1}, {"n": 2}]})

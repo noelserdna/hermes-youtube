@@ -525,6 +525,7 @@ def _datos_lineas(datos: list, solo_pendientes: bool = False) -> list:
         if not isinstance(x, dict) or (solo_pendientes and x.get("estado", "pendiente") != "pendiente"):
             continue
         out.append(f"{x.get('dato', '')} [{_estado_dato(x)}]" + (f"\nFrase: {x['frase']}" if x.get("frase") else "")
+                   + ("\nFrase: ya no está en el guion (se quitó en los ajustes)" if x.get("sin_frase") else "")
                    + (f"\nFuente: {x['fuente']}" if x.get("fuente") else ""))
     return out
 
@@ -545,7 +546,7 @@ def _datos_tabla(doc: Doc, datos: list, solo_pendientes: bool = False) -> None:
         td = f"padding:8px;vertical-align:top;border-top:1px solid {LINEA};font-size:14px;line-height:1.4;color:{TINTA}"
         filas.append(f"<tr><td style='{td}'><b>{E_(str(x.get('dato', '')))}</b><br>"
                      + _chip(_estado_dato(x), SUAVE[nivel][0], SUAVE[nivel][2], SUAVE[nivel][1])
-                     + f"</td><td style='{td}'>{E_(str(x.get('frase') or '—'))}</td><td style='{td};word-break:break-word'>{fuente}</td></tr>")
+                     + f"</td><td style='{td}'>{E_(str(x.get('frase') or ('ya no está en el guion (se quitó en los ajustes)' if x.get('sin_frase') else '—')))}</td><td style='{td};word-break:break-word'>{fuente}</td></tr>")
     doc.crudo(_tabla("".join(filas), f"margin:4px 0 12px;background:{CARTA};border:1px solid {LINEA};border-radius:10px;overflow:hidden"),
               ["- " + l for l in _datos_lineas(datos)])
 

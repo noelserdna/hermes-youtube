@@ -261,6 +261,12 @@ def _ronda(p: dict) -> str:
     return f"ronda {p['ronda']}" if p.get("ronda") else ""
 
 
+def guion_aprobado(p: dict) -> bool:
+    """La puerta con la que se dio el guion por bueno: la revisión final, aprobada y firmada (una por vídeo)."""
+    return (p.get("tipo") == "revision-final" and p.get("estado") == "firmada"
+            and (p.get("decision") or {}).get("verbo") == "acepto")
+
+
 def _indice(filas: list) -> str:
     HC = _cargar("hyt_correo")
     PU = _cargar("hyt_puertas")
@@ -273,6 +279,7 @@ def _indice(filas: list) -> str:
               f"Cada página es el correo sin botones. Actualizado: {E_(' '.join(_fecha(B.ahora())))}.</p>",
               "<div class='filtros' role='group' aria-label='Filtrar'><button type='button' data-f='' aria-pressed='true'>Todo</button>"
               "<button type='button' data-f='abierta' aria-pressed='false'>Esperando decisión</button>"
+              f"<button type='button' data-f='aprobado' aria-pressed='false'>✅ Guiones aprobados ({sum(1 for p in filas if guion_aprobado(p))})</button>"
               + "".join(f"<button type='button' data-f='{E_(t)}' aria-pressed='false'>{E_(HC.TIPOS.get(t, (t,))[0])}</button>" for t in tipos)
               + "</div>"]
     if not filas:
@@ -283,17 +290,18 @@ def _indice(filas: list) -> str:
             texto, tono = _estado(p)
             canal = HC._nombre_canal(p.get("canal", ""))
             partes.append(
-                f"<a class='fila' href='p/{p['id']}.html' data-tipo='{E_(p['tipo'])}' data-estado='{E_(p.get('estado', ''))}'>"
+                f"<a class='fila' href='p/{p['id']}.html' data-tipo='{E_(p['tipo'])}' data-estado='{E_(p.get('estado', ''))}'"
+                f" data-guion='{'aprobado' if guion_aprobado(p) else ''}'>"
                 f"<span class='hora'>{E_(_fecha(p.get('creada', ''))[1])}</span>"
                 f"<span class='icono' aria-hidden='true'>{E_(PU.EMOJI.get(p['tipo'], '🚪'))}</span>"
                 f"<span class='que'><span class='titulo'>{E_(video(p) or p.get('titulo', ''))}</span><br>"
                 f"<span class='meta'>{E_(' · '.join(x for x in (HC.TIPOS.get(p['tipo'], ('Puerta',))[0], canal, _ronda(p)) if x))}</span><br>"
-                f"{_chip(texto, tono)}{_version(p)}</span></a>")
+                f"{_chip(texto, tono)}{_version(p)}{_chip('✅ Guion aprobado: listo para grabar', 'bien') if guion_aprobado(p) else ''}</span></a>")
         partes.append("</section>")
     partes.append("</div>")
     guion = ("<script>document.querySelectorAll('.filtros button').forEach(b=>b.onclick=()=>{const f=b.dataset.f;"
              "document.querySelectorAll('.filtros button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));"
-             "document.querySelectorAll('a.fila').forEach(a=>{a.hidden=!!f&&a.dataset.tipo!==f&&a.dataset.estado!==f});"
+             "document.querySelectorAll('a.fila').forEach(a=>{a.hidden=!!f&&a.dataset.tipo!==f&&a.dataset.estado!==f&&a.dataset.guion!==f});"
              "document.querySelectorAll('section').forEach(s=>{s.hidden=![...s.querySelectorAll('a.fila')].some(a=>!a.hidden)})});</script>")
     return _pagina("Propuestas de YouTube", "".join(partes), guion)
 

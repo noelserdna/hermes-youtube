@@ -39,6 +39,21 @@ idx = (s / "index.html").read_text()
 assert "Arroz con costra" in idx and "Esperando decisión" in idx and f"p/{g}.html" in idx
 pag = (s / "p" / f"{g}.html").read_text()
 assert "Esperando decisión" in pag and "../index.html" in pag and "Reconstruida" not in pag and "mailto:" not in pag'
+caso "filtro de guiones aprobados: solo la revisión final aprobada y firmada, con su chip y su cuenta en el botón" '
+g = PU.abrir("demo", None, "revision-final", "Arroz meloso: revisión final", "El guion para grabar", "nada")["id"]
+otra = PU.abrir("demo", None, "revision-final", "Arroz negro: revisión final", "Otro guion", "nada")["id"]
+HC.enviar_puertas()
+for x, verbo in ((g, "acepto"), (otra, "cambios")):
+    p = PU.leer(x); p.update(estado="firmada", decision={"verbo": verbo, "texto": "", "actor": {"persona": "pepa"}}); B.escribir(PU.indice(x), p)
+assert W.guion_aprobado(PU.leer(g)) and not W.guion_aprobado(PU.leer(otra))
+idx = (W.generar() / "index.html").read_text()
+import re
+filas = dict(re.findall(r"href=.p/([^.]+)\.html. [^>]*data-guion=.(\w*).", idx))
+assert filas[g] == "aprobado" and filas[otra] == "" and sum(1 for k in filas.values() if k) == 1, filas
+assert "Guiones aprobados (1)" in idx and "Guion aprobado: listo para grabar" in idx and "a.dataset.guion!==f" in idx
+for x in (g, otra):
+    p = PU.leer(x); p["estado"] = "caducada"; B.escribir(PU.indice(x), p)   # los demás casos no las ven
+'
 caso "decidida: el estado cambia en el índice y en la página, con lo que se pidió" '
 g = PU.puertas(("abierta",))[0]["id"]
 PU.decidir(g, "cambios", "más corto el arranque", "admin", "local", os.environ.get("USER", ""))

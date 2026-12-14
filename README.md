@@ -128,7 +128,8 @@ respuesta.
 
 Las frases del guion van numeradas, así que el comentario puede ser tan concreto como «frase 14: yo diría…». Solo
 decide quien tiene el papel de esa puerta, y solo con el código de un solo uso de su botón: ningún agente puede
-aprobar en nombre de nadie. Los datos se verifican en el panel web, uno a uno: verificado, corregido o eliminado.
+aprobar en nombre de nadie. Los datos se verifican uno a uno (verificado, corregido o eliminado) respondiendo al correo («d3 sí», «d5 no»,
+«d7 corrige: …» o «todos sí») o en el panel web.
 
 Además del correo, todo lo propuesto se puede leer en una web privada: un índice por fecha y una página por puerta,
 igual que el correo pero sin botones, con su estado (esperando, aprobada, cambios pedidos, rechazada). La máquina la

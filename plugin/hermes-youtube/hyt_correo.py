@@ -16,7 +16,8 @@ recoge, envía lo pendiente y firma lo decidido.
   · APROBAR se firma al momento. Lo demás deja una ventana para deshacer (DESHACER <código>).
   · Una respuesta sin código en el hilo de una revisión o de la voz, con una instrucción, vale como REHACER. Un «ok» o
     un «gracias» no deciden nada. En las puertas de datos y de elegir, un texto libre nunca decide.
-  · Los datos no se verifican por correo: el correo los lista y manda al panel.
+  · Los datos se verifican por correo, uno a uno («d3 sí», «d5 no», «d7 corrige: …», «todos sí») o en el panel;
+    cuando no queda ninguno pendiente, la puerta se aprueba sola.
   · Peticiones (solo marketing): PROPUESTA, TEMA: <texto> (con PILAR: <id> opcional) y ESTADO. Sin modelo.
   · Quien no está en las personas de ningún canal recibe, una vez al día, un aviso de que su dirección no está
     autorizada; queda anotado para quien administra.
@@ -61,7 +62,7 @@ TOPE_DIA = 20            # correos sin código (peticiones, ayudas) que se atien
 RESUMEN_HORAS = 12       # el resumen diario solo sale si alguna puerta lleva más que esto esperando (lo de ayer entra)
 RESUMEN_HORA = 9         # y solo por la mañana, hora local: de RESUMEN_HORA a RESUMEN_HASTA; si la máquina estuvo
 RESUMEN_HASTA = 12       # parada toda la mañana, ese día no sale (mejor que un recordatorio a media tarde)
-PALABRAS = ("APROBAR", "REHACER", "RECHAZAR", "ELEGIR", "OTRA", "NINGUNO", "DESHACER")
+PALABRAS = ("APROBAR", "REHACER", "RECHAZAR", "ELEGIR", "OTRA", "NINGUNO", "DESHACER", "DATOS")
 # el código puede acabar en «-» o «_»: no vale \b (cortaría el código); se exige que no siga otro carácter de código
 CODIGO = re.compile(r"\b(" + "|".join(PALABRAS) + r")\s+([A-Za-z0-9_-]{12,40})(?![A-Za-z0-9_-])\s*:?\s*(.*)", re.S)
 ELEGIR = ("elegir-temas", "elegir-titulo")
@@ -235,7 +236,7 @@ TIPOS = {"revision": ("Revisión del guion", "#1e3a8a", "#3b82f6"),
          "resumen": ("Pendientes", "#78350f", "#f59e0b"), "respuesta": ("Respuesta", "#1e3a8a", "#3b82f6"),
          "ayuda": ("Ayuda", "#1e3a8a", "#3b82f6"), "prueba": ("Prueba", "#1e293b", "#64748b"),
          "no-autorizado": ("Aviso", "#1e293b", "#64748b")}
-COLOR_PALABRA = {"APROBAR": VERDE, "ELEGIR": VERDE, "REHACER": AMBAR, "OTRA": AMBAR, "RECHAZAR": ROJO, "NINGUNO": ROJO,
+COLOR_PALABRA = {"APROBAR": VERDE, "ELEGIR": VERDE, "DATOS": VERDE, "REHACER": AMBAR, "OTRA": AMBAR, "RECHAZAR": ROJO, "NINGUNO": ROJO,
                  "DESHACER": PIZARRA}
 E_ = html.escape
 
@@ -524,13 +525,21 @@ def _datos_lineas(datos: list, solo_pendientes: bool = False) -> list:
     for x in datos or []:
         if not isinstance(x, dict) or (solo_pendientes and x.get("estado", "pendiente") != "pendiente"):
             continue
-        out.append(f"{x.get('dato', '')} [{_estado_dato(x)}]" + (f"\nFrase: {x['frase']}" if x.get("frase") else "")
+        out.append((f"{x['id']} · " if x.get("id") else "") + f"{x.get('dato', '')} [{_estado_dato(x)}]" + (f"\nFrase: {x['frase']}" if x.get("frase") else "")
                    + ("\nFrase: ya no está en el guion (se quitó en los ajustes)" if x.get("sin_frase") else "")
                    + (f"\nFuente: {x['fuente']}" if x.get("fuente") else ""))
     return out
 
 
-def _datos_tabla(doc: Doc, datos: list, solo_pendientes: bool = False) -> None:
+def _pendientes_datos(p: dict) -> list:
+    return [x for x in _cargar("hyt_puertas").datos_de(p) if isinstance(x, dict) and x.get("estado", "pendiente") == "pendiente"]
+
+
+AYUDA_DATOS = ("Cada botón abre un correo ya escrito: solo tienes que enviarlo. También vale responder a este correo con "
+               "«d3 sí», «d5 no» o «d7 corrige: …», una línea por dato.")
+
+
+def _datos_tabla(doc: Doc, datos: list, solo_pendientes: bool = False, cod: dict | None = None) -> None:
     """Los datos en una tabla (dato y su estado, frase, fuente; la fuente con enlace si es una URL)."""
     datos = [x for x in datos or [] if isinstance(x, dict) and not (solo_pendientes and x.get("estado", "pendiente") != "pendiente")]
     if not datos:
@@ -544,8 +553,17 @@ def _datos_tabla(doc: Doc, datos: list, solo_pendientes: bool = False) -> None:
         f = str(x.get("fuente") or "")
         fuente = _enlace(f, _dominio(f)) if _es_url(f) else E_(f or "—")
         td = f"padding:8px;vertical-align:top;border-top:1px solid {LINEA};font-size:14px;line-height:1.4;color:{TINTA}"
-        filas.append(f"<tr><td style='{td}'><b>{E_(str(x.get('dato', '')))}</b><br>"
-                     + _chip(_estado_dato(x), SUAVE[nivel][0], SUAVE[nivel][2], SUAVE[nivel][1])
+        acciones = ""
+        if (cod or {}).get("datos") and estado == "pendiente":   # un clic por dato: «d3 sí» o «d3 no», ya escrito
+            cab, i = f"DATOS {cod['datos']}", str(x.get("id"))
+            acciones = ("<div style='margin-top:6px;font-size:14px;font-weight:700'>"
+                        f"<a href=\"{E_(_mailto(cab, cab + ': ' + i + ' sí'))}\" style='color:#166534'>✅ Sí</a>"
+                        " &nbsp;·&nbsp; "
+                        f"<a href=\"{E_(_mailto(cab, cab + ': ' + i + ' no'))}\" style='color:#b91c1c'>❌ Quitar</a>"
+                        " &nbsp;·&nbsp; "
+                        f"<a href=\"{E_(_mailto(cab, cab + ': ' + i + ' corrige: '))}\" style='color:#a16207'>✏️ Corregir</a></div>")
+        filas.append(f"<tr><td style='{td}'><b>{E_(str(x.get('id', '')))}</b> · <b>{E_(str(x.get('dato', '')))}</b><br>"
+                     + _chip(_estado_dato(x), SUAVE[nivel][0], SUAVE[nivel][2], SUAVE[nivel][1]) + acciones
                      + f"</td><td style='{td}'>{E_(str(x.get('frase') or ('ya no está en el guion (se quitó en los ajustes)' if x.get('sin_frase') else '—')))}</td><td style='{td};word-break:break-word'>{fuente}</td></tr>")
     doc.crudo(_tabla("".join(filas), f"margin:4px 0 12px;background:{CARTA};border:1px solid {LINEA};border-radius:10px;overflow:hidden"),
               ["- " + l for l in _datos_lineas(datos)])
@@ -906,13 +924,12 @@ def _c_datos(p: dict, doc: Doc) -> None:
     url = _panel_url()
     doc.crudo(_fichas([(len(pendientes), "por verificar", "mal" if pendientes else "bien"), (len(datos), "datos en total", ""),
                        (sum(1 for x in datos if _externo(x)), "con fuente externa", "")]))
-    doc.parrafo(f"Hay {len(pendientes)} dato(s) por verificar, uno a uno: verificado, corregido o eliminado.", fuerte=True)
-    doc.parrafo("Los datos no se verifican por correo: se hace " + (f"en el panel: {url}" if url else "en la pestaña YouTube del panel")
-                + ". Cuando no quede ninguno pendiente, allí mismo se da la puerta por verificada.")
-    if url:
-        doc.crudo(_boton_web(url, "🔎 Verificar en el panel", "#0f766e"))
+    doc.parrafo(f"Hay {len(pendientes)} dato(s) por verificar: di de cada uno si está bien, si se quita o cómo se corrige.", fuerte=True)
+    doc.parrafo("Responde a este correo con una línea por dato, por ejemplo «d3 sí», «d5 no» (se quita del guion) o "
+                "«d7 corrige: son 40, no 400». Si todos están bien: «todos sí». Puedes hacerlo en varias veces; "
+                "cuando no quede ninguno, la puerta queda verificada." + (f" También se puede en el panel: {url}" if url else ""))
     doc.titulo("Datos pendientes", "🔎")
-    _datos_tabla(doc, datos, solo_pendientes=True)
+    _datos_tabla(doc, datos, solo_pendientes=True, cod=(p.get("correo") or {}).get("codigos") or {})
 
 
 # ── elegir entre dos versiones del mismo guion (A, propia; B, investigada) ──────────────────────────────────────────
@@ -1064,7 +1081,7 @@ def _c_version(p: dict, doc: Doc, cola: Doc) -> None:
         _investigacion(doc, inv["carpeta"])
         externos = [x for x in next(m for g, _, m in med if g is inv)["datos"] if _externo(x)]
         if externos:
-            doc.parrafo(f"Datos que vienen de fuera ({len(externos)}): se verifican en el panel.", fuerte=True)
+            doc.parrafo(f"Datos que vienen de fuera ({len(externos)}): se verifican uno a uno en la puerta de datos.", fuerte=True)
             _datos_tabla(doc, externos)
     for g, paq, m in med:
         cola.titulo(f"Versión {g['letra']} · {g.get('version', '')}: {m['palabras']} palabras, unos {_min(m['minutos'])} min", "📝")
@@ -1129,7 +1146,16 @@ def _botones(p: dict, cod: dict, rec: dict | None = None) -> tuple:
     """(botones HTML, líneas de texto, ayuda) de una puerta, según su tipo y sus opciones vigentes."""
     tipo = p["tipo"]
     if tipo == "datos":
-        return [], [], ""
+        if not cod.get("datos"):
+            return [], [], ""
+        botones = [_boton("DATOS", cod["datos"], "✅ Todos correctos", ": todos sí", color=VERDE,
+                          ayuda="Da por buenos todos los que quedan pendientes."),
+                   _boton("DATOS", cod["datos"], "✍️ Responder dato a dato", ":\n" + "\n".join(f"{x['id']} sí" for x in _pendientes_datos(p)),
+                          color=AZUL, ayuda="Abre un correo con una línea por dato: cambia «sí» por «no» (se quita del guion) o por «corrige: …».")]
+        if cod.get("rechazo"):
+            botones.append(_boton("RECHAZAR", cod["rechazo"], "🗑 Rechazar el vídeo", ": ", ayuda="Descarta el vídeo; si quieres, di por qué."))
+        lineas = [f"  DATOS {cod['datos']}: d1 sí / d2 no / d3 corrige: …", f"  RECHAZAR {cod['rechazo']}: …" if cod.get("rechazo") else ""]
+        return botones, [l for l in lineas if l], AYUDA_DATOS
     botones, lineas = [], []
     for o in opciones_correo(p):
         v, clave, pal = o["verbo"], o["clave"], palabra(tipo, o["verbo"])
@@ -1381,10 +1407,11 @@ def enviar_puerta(p: dict) -> dict:
     a = destinatarios(p["canal"], p.get("papel", ""))
     if not a:
         return {"enviado": B.ahora(), "a": [], "codigos": {}, "hash": _hash(p)}
-    cod = {} if p["tipo"] == "datos" else {o["clave"]: secrets.token_urlsafe(12) for o in opciones_correo(p)}
+    cod = {"datos": secrets.token_urlsafe(12), "rechazo": secrets.token_urlsafe(12)} if p["tipo"] == "datos" \
+        else {o["clave"]: secrets.token_urlsafe(12) for o in opciones_correo(p)}
     if cod:
         cod["deshacer"] = secrets.token_urlsafe(12)
-    m = componer(p, cod)
+    m = componer({**p, "correo": {**(p.get("correo") or {}), "codigos": cod}} if p["tipo"] == "datos" else p, cod)   # la tabla lleva sus enlaces
     try:   # la copia en web (sin botones, entera) se guarda tal como se propone hoy
         _cargar("hyt_estaticos").instantanea(p)
     except Exception:   # noqa: BLE001 — la web nunca frena el correo
@@ -1611,6 +1638,96 @@ def _decidir(p: dict, verbo: str, texto: str, clave: str, de: str, ref: str, eti
     return f"decidida {p['id']} ({verbo})"
 
 
+SI_DATO = r"(s[ií]|ok|okay|vale|bien|correcto|correctos|verificad[oa]s?|confirmad[oa]s?|✅|👍)"
+NO_DATO = r"(no|quitar|qu[ií]talo|quita|fuera|eliminar|elim[ií]nalo|elimina|falso|mal|❌|👎)"
+CORRIGE = r"(corrige|corr[ií]gelo|corregir|correcci[oó]n|cambia|cambiar|en realidad|lo correcto es|es)"
+
+
+def datos_en(texto: str, ids: list, todos: list | None = None) -> tuple:
+    """Lo que alguien dice de los datos en un correo → ([(id, estado, valor)], [líneas que no entiendo]).
+    «todos sí» da por buenos los pendientes (`ids`) que no se nombran aparte; «d3 sí», «3 no», «d1, d2 ok», «d7 corrige: son 40»."""
+    hechos, dudas, resto_bien = [], [], []
+    por_numero = {re.sub(r"\D", "", str(i)): str(i) for i in (todos or ids)}   # «3», «d3» o «D3» → el id tal como está (d3 o 3)
+    for linea in re.split(r"[\n;]+", _sin_ayudas(_sin_cita(str(texto or "")))):
+        l = linea.strip().strip("-•*").strip()
+        if not l:
+            continue
+        llano = _cargar("hyt_texto").plano(l)
+        if re.fullmatch(r"(tod[oa]s?( los datos)?|todo)\s*(est[aá]n?\s*)?(bien|" + SI_DATO[1:-1] + r")[.!\s]*", llano):
+            resto_bien = [str(i) for i in ids]
+            continue
+        m = re.match(r"^((?:d?\s*\d+\b\s*(?:,|\by\b|\be\b)?\s*)+)\s*[:\-–=]?\s*(?!\d)(.*)$", l, re.I)
+        if not m:
+            dudas.append(l)
+            continue
+        numeros = re.findall(r"\d+", m.group(1))
+        resto = m.group(2).strip()
+        rl = _cargar("hyt_texto").plano(resto)
+        c = re.match(r"^" + CORRIGE + r"\b\s*[:\-–]?\s*(.+)$", resto, re.I)
+        if c and c.group(2).strip() and not re.fullmatch(SI_DATO + r"[.!\s]*", _cargar("hyt_texto").plano(c.group(2))):
+            estado, valor = "corregido", c.group(2).strip()
+        elif re.fullmatch(SI_DATO + r"[.!\s]*", rl):
+            estado, valor = "verificado", ""
+        elif re.fullmatch(NO_DATO + r"(\W.*)?", rl):
+            estado, valor = "eliminado", ""
+        else:
+            dudas.append(l)
+            continue
+        malos = [f"d{n}" for n in numeros if n not in por_numero]
+        if malos:
+            dudas.append(l + f"  (no conozco {', '.join(malos)}, o ya no está pendiente)")
+            continue
+        hechos += [(por_numero[n], estado, valor) for n in numeros]
+    dichos = {h[0] for h in hechos}   # «todos sí» es para los que no se nombran uno a uno en el mismo correo
+    hechos += [(i, "verificado", "") for i in resto_bien if i not in dichos]
+    vistos, unicos = set(), []
+    for h in reversed(hechos):   # si un dato sale dos veces, vale lo último que se dijo
+        if h[0] not in vistos:
+            vistos.add(h[0])
+            unicos.append(h)
+    return list(reversed(unicos)), dudas
+
+
+ESTADO_DICHO = {"verificado": "✅ bien", "eliminado": "❌ se quita del guion", "corregido": "✏️ corregido"}
+
+
+def _datos_por_correo(p: dict, texto: str, clave: str, de: str, ref: str) -> str:
+    """Una persona con el papel de datos los verifica por correo: aplica cada línea, contesta qué ha apuntado y qué
+    falta, y cuando no queda ninguno pendiente aprueba la puerta."""
+    PU = _cargar("hyt_puertas")
+    if not _puede(p, clave):
+        _recordar_botones({**p, "correo": {}}, de, ref, f"Esta puerta la decide quien tiene el papel «{p.get('papel') or 'datos'}».")
+        return "datos de quien no decide esta puerta"
+    todos = [x for x in PU.datos_de(p) if isinstance(x, dict) and x.get("id")]
+    hechos, dudas = datos_en(texto, [x["id"] for x in todos if x.get("estado", "pendiente") == "pendiente"], [x["id"] for x in todos])
+    if not hechos:
+        _recordar_botones(p, de, ref, "No he entendido qué dices de los datos, así que no he apuntado nada."
+                          + (f"\n\nNo entiendo: «{dudas[0][:120]}»." if dudas else ""))
+        return "datos sin entender: botones"
+    apuntados, errores = [], []
+    for i, estado, valor in hechos:
+        try:
+            PU.verificar_dato(p["id"], i, estado, valor, clave, "email", de)
+            apuntados.append(f"{i}: {ESTADO_DICHO[estado]}" + (f" → {valor}" if valor else ""))
+        except Rechazo as e:
+            errores.append(f"{i}: {e}")
+    p = PU.leer(p["id"])
+    quedan = PU.datos_pendientes(p)
+    t = "Apuntado:\n" + "\n".join(f"  • {a}" for a in apuntados) if apuntados else "No he apuntado nada."
+    if errores:
+        t += "\n\nNo se pudo:\n" + "\n".join(f"  • {e}" for e in errores)
+    if dudas:
+        t += "\n\nNo he entendido estas líneas (no he hecho nada con ellas):\n" + "\n".join(f"  • {d[:160]}" for d in dudas)
+    if apuntados and not quedan and not errores:
+        r = _decidir(p, "acepto", "", clave, de, ref, "✅ Datos verificados")
+        return f"datos: {len(apuntados)} apuntados; {r}"
+    if quedan:
+        _recordar_botones(p, de, ref, t + f"\n\nQuedan {quedan} dato(s) por verificar: abajo los tienes.")
+    else:
+        encolar(p["canal"], de, f"🕒 Datos: {p['titulo']}", t, en_respuesta_a=ref, tipo="confirmacion", puerta=p["id"])
+    return f"datos: {len(apuntados)} apuntados, quedan {quedan}"
+
+
 def _con_codigo(m: dict, de: str, suyos: list, hallado, texto: str) -> str:
     PU = _cargar("hyt_puertas")
     ref = m.get("message_id") or ""
@@ -1645,6 +1762,8 @@ def _con_codigo(m: dict, de: str, suyos: list, hallado, texto: str) -> str:
         encolar(slug, de, f"Ha cambiado: {p['titulo']}", "Lo que se decide ha cambiado desde que te escribí: te mando la versión nueva. "
                 "No he hecho nada con tu respuesta.", en_respuesta_a=ref, tipo="confirmacion", puerta=p["id"])
         return "contenido cambiado: se reenvía"
+    if p["tipo"] == "datos" and verbo == "datos":
+        return _datos_por_correo(p, resto or texto, clave, de, ref)
     opcion = next((o for o in p["opciones"] if o["verbo"] == verbo), None) or {}
     etiqueta = next((o["etiqueta"] for o in opciones_correo(p) if o["clave"] == clave_cod), "")
     if letra:   # el código ya dice qué se elige (elegir A o elegir B): lo escrito detrás no cambia la elección
@@ -1698,9 +1817,10 @@ def _en_hilo(m: dict, de: str, suyos: list, p: dict, texto: str) -> str:
             preguntar_de_nuevo(p, de, ref, "No he entendido qué eliges en tu respuesta, así que no he hecho nada.")
             return "elección sin entender: se vuelve a preguntar"
         return _decidir(p, "algunas", sel, clave, de, ref, f"✅ Elegir: {sel}")
+    if p["tipo"] == "datos":
+        return _datos_por_correo(p, texto, clave, de, ref)
     if p["tipo"] not in REVISAR:
-        _recordar_botones(p, de, ref, "Aquí un texto libre no decide nada: " + ("los datos se verifican en el panel." if p["tipo"] == "datos"
-                                                                              else "usa uno de los botones."))
+        _recordar_botones(p, de, ref, "Aquí un texto libre no decide nada: usa uno de los botones.")
         return "texto libre en una puerta que no lo admite: botones"
     if not _puede(p, clave):
         _recordar_botones({**p, "correo": {}}, de, ref, f"Esta puerta la decide quien tiene el papel «{p.get('papel') or 'marketing'}».")
@@ -2013,18 +2133,18 @@ def resumen() -> int:
         def edad(h: float) -> str:
             return f"{int(h)} h" if h < 48 else f"{int(h // 24)} días"
         lineas = [f"• {p['titulo']} — espera desde hace {edad(horas[p['id']])}"
-                  + (f" · {PU.datos_pendientes(p)} dato(s) por verificar, en el panel" if p["tipo"] == "datos" else "") for p in ps]
+                  + (f" · {PU.datos_pendientes(p)} dato(s) por verificar: responde a su correo" if p["tipo"] == "datos" else "") for p in ps]
         t = (f"Tienes {len(ps)} decisión(es) pendiente(s):\n\n" + "\n".join(lineas)
-             + "\n\nCada una tiene su propio correo, con sus botones: búscalo por su título. Los datos se verifican en el panel.")
+             + "\n\nCada una tiene su propio correo, con sus botones: búscalo por su título.")
         viejas = sum(1 for p in ps if horas[p["id"]] >= 48)
         tarjetas = "".join(_tarjeta(
             _chip(_nombre_canal(p["canal"]), "#f3efe7", TINTA, LINEA) + _chip(TIPOS.get(p["tipo"], ("Puerta",))[0], "#fdf0d5", "#5c3906", "#e6c27a")
             + f"<div style='font-size:17px;font-weight:800;line-height:1.3;color:{TINTA};margin:2px 0 6px'>{E_(p['titulo'])}</div>"
             + _chip(f"⏳ espera desde hace {edad(horas[p['id']])}", *(SUAVE["mal" if horas[p["id"]] >= 48 else "ojo"][i] for i in (0, 2, 1)))
-            + (_chip(f"{PU.datos_pendientes(p)} dato(s) por verificar, en el panel", *(SUAVE["ojo"][i] for i in (0, 2, 1))) if p["tipo"] == "datos" else ""),
+            + (_chip(f"{PU.datos_pendientes(p)} dato(s) por verificar: responde a su correo", *(SUAVE["ojo"][i] for i in (0, 2, 1))) if p["tipo"] == "datos" else ""),
             LINEA, ROJO if horas[p["id"]] >= 48 else "#d97706") for p in ps)
         cuerpo = (_fichas([(len(ps), "pendientes", "ojo"), (viejas, "más de 2 días", "mal" if viejas else "bien")]) + tarjetas
-                  + _parrafos("Cada una tiene su propio correo, con sus botones: búscalo por su título. Los datos se verifican en el panel."))
+                  + _parrafos("Cada una tiene su propio correo, con sus botones: búscalo por su título."))
         asunto = f"⏳ Te esperan {len(ps)} decisión(es)"
         encolar(ps[0]["canal"], correo, asunto, t, _envolver(asunto, cuerpo, tipo="resumen", canal=ps[0]["canal"]), tipo="resumen")
         hechos[correo] = _hoy()

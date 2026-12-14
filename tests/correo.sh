@@ -2,7 +2,7 @@
 # Correo (lado del plugin, con un Worker de mentira en una carpeta; sin red): a quién va cada puerta según su papel,
 # el contenido por tipo de puerta, decidir SOLO por código (persona de ese canal con ese papel, puerta abierta,
 # contenido sin cambios), aprobar al momento y lo demás con ventana y DESHACER, la respuesta con instrucción como
-# «rehacer», los datos que no se deciden por correo, las tres peticiones, el remitente desconocido, el resumen diario
+# «rehacer», los datos dato a dato por correo, las tres peticiones, el remitente desconocido, el resumen diario
 # y los avisos tras la firma.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -177,31 +177,55 @@ d = E.carpeta("demo", eid); (d / "guion.md").write_text((d / "guion.md").read_te
 assert llega("marta@ejemplo.com", linea, linea) == "contenido cambiado: se reenvía" and PU.leer(g)["estado"] == "abierta" and "correo" not in PU.leer(g)
 assert HC.enviar_puertas() == 1
 '
-caso "APROBAR se firma al momento, con un solo correo; se abre la puerta de datos, que va a quien verifica, sin botones y mandando al panel" '
+caso "APROBAR se firma al momento, con un solo correo; se abre la puerta de datos, que va a quien verifica, con un botón por dato" '
 eid, g = open(T / "revision").read().split(); c = cod(g); n = len(enviados())
 res = llega("marta@ejemplo.com", "APROBAR " + c["acepto"], "APROBAR " + c["acepto"] + "\n\n> REHACER " + c["cambios"])
 p = PU.leer(g)
 assert res == f"firmada {g} (acepto)" and p["estado"] == "firmada" and p["firma"] == "Marta (email)" and "pasa a la puerta datos" in p["resultado"], (res, p)
 hecho = [e for e in nuevos(n) if e["to"] == "marta@ejemplo.com"]
 assert len(hecho) == 1 and hecho[0]["subject"].startswith("✅ Hecho") and "pasa a la puerta datos" in hecho[0]["text"]
+gd = next(x for x in PU.puertas(("abierta",)) if x.get("encargo") == eid)
+gd["revision"] = {"avisos": [], "graves": 0}; B.escribir(PU.indice(gd["id"]), gd)     # sin los avisos de las reglas
 n = len(enviados()); HC.ciclo()
-mas = nuevos(n); gd = next(x for x in PU.puertas(("abierta",)) if x.get("encargo") == eid)
+mas = nuevos(n); gd = PU.leer(gd["id"])
 assert [e["to"] for e in mas] == ["dario@ejemplo.com"], [(e["to"], e["subject"]) for e in mas]                # ni otro «hecho» a Marta ni nada a marketing
-e = mas[0]
-assert gd["tipo"] == "datos" and gd["correo"]["codigos"] == {} and "mailto:" not in e["html"] and "APROBAR" not in e["text"]
-assert "1 dato(s) por verificar" in e["text"] and "El dato 1 [pendiente]" in e["text"] and "https://panel.ejemplo.com/youtube" in e["text"]
-assert llega("dario@ejemplo.com", "Re: datos", "El dato está bien, lo he comprobado con la fuente original y es correcto", mid(e)) == "texto libre en una puerta que no lo admite: botones"
-r = enviados()[-1]; assert PU.leer(gd["id"])["estado"] == "abierta" and "se verifican en el panel" in r["text"] and "mailto:" not in r["html"]
-PU.verificar_dato(gd["id"], "d1", "verificado", "", "dario", "email", "dario@ejemplo.com")
-p = PU.leer(gd["id"]); p["revision"] = {"avisos": [], "graves": 0}; B.escribir(PU.indice(gd["id"]), p)     # sin los avisos de las reglas
-PU.decidir(gd["id"], "acepto", "", "dario", "email", "dario@ejemplo.com"); PU.firmar_ya(gd["id"])
+e = mas[0]; cd = gd["correo"]["codigos"]
+assert gd["tipo"] == "datos" and set(cd) == {"datos", "rechazo", "deshacer"} and "APROBAR " not in e["text"], (cd, [l for l in e["text"].splitlines() if "APROBAR" in l])
+assert "1 dato(s) por verificar" in e["text"] and "d1 · El dato 1 [pendiente]" in e["text"] and "«d3 sí»" in e["text"], e["text"][:3000]
+import html as H, re
+cuerpos = [urllib.parse.parse_qs(urllib.parse.urlsplit(H.unescape(x)).query).get("body", [""])[0] for x in re.findall(r"href=\"(mailto:[^\"]+)\"", e["html"])]
+assert "DATOS " + cd["datos"] + ": todos sí" in cuerpos and "DATOS " + cd["datos"] + ":\nd1 sí" in cuerpos, cuerpos      # todos sí y uno a uno
+assert {"DATOS " + cd["datos"] + ": d1 " + x for x in ("sí", "no", "corrige: ")} <= set(cuerpos), cuerpos                # los de la fila
+assert llega("dario@ejemplo.com", "Re: datos", "El dato está bien, lo he comprobado con la fuente original y es correcto", mid(e)) == "datos sin entender: botones"
+r = enviados()[-1]; assert PU.leer(gd["id"])["estado"] == "abierta" and "No he entendido" in r["text"] and "DATOS " + cd["datos"] in r["text"]
+assert llega("pepa@ejemplo.com", "Re: datos", "d1 sí", mid(e)).startswith("descartado") or PU.datos_pendientes(PU.leer(gd["id"])) == 1   # quien no tiene el papel, no
+res = llega("dario@ejemplo.com", "Re: datos", "d1 sí\n\nOn Mon, 14 Dec 2026 at 13:57, Hermes <x@y.es>\nwrote:\n> d1 no", mid(e))
+p = PU.leer(gd["id"])
+assert res.startswith("datos: 1 apuntados; firmada") and p["estado"] == "firmada" and p["firma"] == "Darío (email)", (res, p.get("estado"))
+assert next(x for x in PU.datos_de(p) if x["id"] == "d1")["estado"] == "verificado"
 print(eid, file=open(T / "final", "w"))
 '
+
+caso "datos dato a dato por correo: en varias veces, «todos sí» solo los que quedan y no se nombran, un número que no existe se dice; corregir relanza el ajuste" '
+eid, g = guion("Datos por partes", indice=1, datos=("pendiente", "pendiente", "pendiente", "pendiente"))
+HC.enviar_puertas(); e = [x for x in enviados() if x["to"] == "dario@ejemplo.com"][-1]; cd = cod(g)
+res = llega("dario@ejemplo.com", "DATOS " + cd["datos"], "DATOS " + cd["datos"] + ":\nd1 sí\nd2 no\nd9 sí\nme parece bien")
+p = PU.leer(g); est = {x["id"]: x["estado"] for x in PU.datos_de(p)}
+assert res == "datos: 2 apuntados, quedan 2" and est == {"d1": "verificado", "d2": "eliminado", "d3": "pendiente", "d4": "pendiente"}, (res, est)
+r = enviados()[-1]; assert "d9" in r["text"] and "me parece bien" in r["text"] and "Quedan 2 dato(s)" in r["text"] and "d3 · El dato 3" in r["text"]
+res = llega("dario@ejemplo.com", "Re: datos", "d3 corrige: son 40, no 400\ntodos sí", mid(e))
+p = PU.leer(g); est = {x["id"]: (x["estado"], x["valor"]) for x in PU.datos_de(p)}
+assert est == {"d1": ("verificado", ""), "d2": ("eliminado", ""), "d3": ("corregido", "son 40, no 400"), "d4": ("verificado", "")}, est
+assert p["estado"] == "firmada" and "datos corregidos (2)" in p["resultado"], (res, p.get("resultado"))
+assert next(x for x in PU.datos_de(p) if x["id"] == "d3")["valor"] == "son 40, no 400"
+'
+
 caso "revisión final: va a quien presenta, con las frases que han cambiado; su RECHAZAR (con ventana) se notifica a marketing con el motivo" '
 eid = open(T / "final").read().strip(); d = E.carpeta("demo", eid)
 (d / ".estado").mkdir(exist_ok=True); (d / ".estado/guion-presentado-2.md").write_text((d / "guion.md").read_text()); (d / ".estado/guion-presentado-1.md").write_text("## intro\nEl arroz no se pasa por el tiempo. Se pasa por el caldo.\n## desarrollo-1\nMide el agua antes de encender el fuego. El grano hace el resto.\n## cierre\nEso es el agua. Queda el fuego.\n")
-n = len(enviados()); HC.ciclo()
 g = next(x for x in PU.puertas(("abierta",)) if x.get("encargo") == eid)["id"]
+PU.marcar(g, correo=None)                        # ya salió al verificar los datos; se reenvía con las versiones anteriores puestas
+n = len(enviados()); HC.ciclo()
 mas = [e for e in nuevos(n) if e["subject"].startswith("🚪")]
 assert [e["to"] for e in mas] == ["pepa@ejemplo.com"] and PU.leer(g)["tipo"] == "revision-final"
 t = mas[0]["text"]

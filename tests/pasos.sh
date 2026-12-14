@@ -227,6 +227,8 @@ assert S.refrescar_frases(g, ds) == 2
 assert ds[0]["frase"] == "Con los servicios de IA que usas, ¿qué ocurre? No sabes cómo decide el modelo y cambia sin avisar [8].", ds[0]
 assert ds[1]["frase"] == "Otra frase [9]." and "sin_frase" not in ds[1]
 assert ds[2]["frase"] == "" and ds[2]["sin_frase"] and ds[2]["frase_antes"] == "Eso lo vemos en otro vídeo."
+assert ds[2]["estado"] == "eliminado" and ds[2]["verificado_por"] == "código"          # pendiente sin frase: nadie lo verifica
+v = [{"dato": "e", "frase": "Ya no está.", "estado": "verificado"}]; S.refrescar_frases(g, v); assert v[0]["estado"] == "verificado"
 assert ds[3] == {"dato": "d", "frase": ""}
 '
 caso "paquete: el código arregla solo las cifras y los signos antes de la revisión, y lo apunta" '

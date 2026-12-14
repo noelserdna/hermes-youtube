@@ -157,6 +157,16 @@ decide(g, "dario", "rechazo", "los datos no se sostienen")
 assert enc(eid)["estado"] == "descartado" and rechaza(lambda: PU.verificar_dato(g, 1, "verificado", "", "dario", "telegram", "2"), "ya está resuelta")
 '
 
+caso "eliminar un dato cuya frase ya no está en el guion no relanza «ajustar»: no hay nada que quitar" '
+eid, g = nuevo("sin frase", datos=["pendiente", "pendiente"])
+decide(g, "marta", "acepto"); g = abierta(eid)["id"]
+f_ = PU._datos_f(PU.leer(g)); c = B.leer(f_, {}); c["datos"][1]["sin_frase"] = True; B.escribir(f_, c)
+PU.verificar_dato(g, 1, "verificado", "", "dario", "telegram", "2")
+PU.verificar_dato(g, 2, "eliminado", "", "dario", "telegram", "2")
+f = decide(g, "dario", "acepto")
+assert "datos corregidos" not in str(f["resultado"]) and enc(eid).get("relanzamientos", 0) == 0, f
+'
+
 caso "corregir un dato relanza «ajustar» sin sumar ronda y la cadena vuelve a la primera puerta; ya ajustado, no se repite" '
 eid, g = nuevo("ajuste", datos=["pendiente", "pendiente"])
 decide(g, "marta", "acepto"); g = abierta(eid)["id"]

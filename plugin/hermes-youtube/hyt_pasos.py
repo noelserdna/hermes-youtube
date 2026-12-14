@@ -755,7 +755,8 @@ def revisar_paquete(slug: str, d: Path) -> list:
 def refrescar_frases(guion: str, datos: list) -> int:
     """Tras cada ronda de ajustes, la frase de cada dato es la del guion de AHORA: la que lleva sus mismas marcas [n]
     (tantas frases como tenía la vieja). Si ya no está, queda vacía y marcada, para que nadie verifique una frase que
-    no se va a grabar. Devuelve cuántas cambiaron."""
+    no se va a grabar (si estaba pendiente, queda eliminado por el código: nadie tiene que verificarlo). Devuelve
+    cuántas cambiaron."""
     fs = [x for x in T.frases(guion) if not x.startswith("#")]
     llano = lambda s: re.sub(r"\s+", " ", s).strip()
     cuerpo = llano(" ".join(fs))
@@ -775,6 +776,8 @@ def refrescar_frases(guion: str, datos: list) -> int:
             x.pop("sin_frase", None)
         else:
             x.update(frase="", sin_frase=True, frase_antes=vieja)
+            if x.get("estado", "pendiente") == "pendiente":   # no se va a grabar: nadie tiene que verificarlo
+                x.update(estado="eliminado", verificado_por="código", nota="su frase ya no está en el guion: se quitó en los ajustes")
         n += 1
     return n
 

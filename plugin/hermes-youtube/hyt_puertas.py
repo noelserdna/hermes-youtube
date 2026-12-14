@@ -439,7 +439,8 @@ def _datos_por_ajustar(puerta: dict, enc: dict) -> list:
     """Datos que una persona corrigió o eliminó y que aún no se han llevado al guion (claves id:estado:valor)."""
     hechos = set(enc.get("datos_ajustados") or [])
     claves = [f"{x.get('id')}:{x.get('estado')}:{x.get('valor', '')}" for x in datos_de(puerta)
-              if x.get("estado") in ("corregido", "eliminado")]
+              if x.get("estado") in ("corregido", "eliminado")
+              and not (x.get("sin_frase") and x.get("estado") == "eliminado")]   # su frase ya no está: nada que quitar
     return [c for c in claves if c not in hechos]
 
 

@@ -58,8 +58,9 @@ B = _cargar("hyt_base")
 C = _cargar("hyt_canales")
 Rechazo = B.Rechazo
 TOPE_DIA = 20            # correos sin código (peticiones, ayudas) que se atienden por persona y día
-RESUMEN_HORAS = 24       # el resumen diario solo sale si alguna puerta lleva más que esto esperando
-RESUMEN_HORA = 9         # y no antes de esta hora local, para que llegue por la mañana
+RESUMEN_HORAS = 12       # el resumen diario solo sale si alguna puerta lleva más que esto esperando (lo de ayer entra)
+RESUMEN_HORA = 9         # y solo por la mañana, hora local: de RESUMEN_HORA a RESUMEN_HASTA; si la máquina estuvo
+RESUMEN_HASTA = 12       # parada toda la mañana, ese día no sale (mejor que un recordatorio a media tarde)
 PALABRAS = ("APROBAR", "REHACER", "RECHAZAR", "ELEGIR", "OTRA", "NINGUNO", "DESHACER")
 # el código puede acabar en «-» o «_»: no vale \b (cortaría el código); se exige que no siga otro carácter de código
 CODIGO = re.compile(r"\b(" + "|".join(PALABRAS) + r")\s+([A-Za-z0-9_-]{12,40})(?![A-Za-z0-9_-])\s*:?\s*(.*)", re.S)
@@ -1992,7 +1993,8 @@ def avisar_firmadas() -> int:
 
 
 def resumen() -> int:
-    """Un correo por persona con sus puertas abiertas y su antigüedad, si alguna lleva más de 24 h. Una vez al día."""
+    """Un correo por persona con sus puertas abiertas y su antigüedad, si alguna lleva más de RESUMEN_HORAS. Una vez
+    al día; ciclo() solo lo llama por la mañana."""
     PU = _cargar("hyt_puertas")
     por_persona: dict = {}
     for p in PU.puertas(("abierta",)):
@@ -2041,7 +2043,7 @@ def ciclo() -> tuple:
     firmar_vencidas()
     avisar_firmadas()
     enviar_puertas()   # las que haya abierto una firma (la siguiente de la cadena)
-    if int(time.strftime("%H")) >= RESUMEN_HORA:
+    if RESUMEN_HORA <= int(time.strftime("%H")) < RESUMEN_HASTA:
         resumen()      # una vez al día por persona; solo si algo lleva más de RESUMEN_HORAS esperando
     _web()
     return n, despachar()

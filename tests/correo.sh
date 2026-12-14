@@ -361,12 +361,14 @@ assert llega("mario@ejemplo.com", "hola", "otra más") == "descartado: tope diar
 eid, g = guion("Tope"); HC.enviar_puertas(); c = cod(g)
 assert llega("mario@ejemplo.com", "APROBAR " + c["acepto"], "APROBAR " + c["acepto"]) == f"firmada {g} (acepto)"
 '
-caso "resumen diario: un correo por persona con sus puertas abiertas y su antigüedad, solo si alguna lleva más de 24 h, y una vez al día" '
+caso "resumen diario: un correo por persona con sus puertas abiertas y su antigüedad, solo si alguna lleva más de 12 h, una vez al día y solo por la mañana" '
 for p in PU.puertas(("abierta", "decidida")):                       # se parte de cero: solo las puertas de este caso
     p["estado"] = "caducada"; B.escribir(PU.indice(p["id"]), p)
 _, g1 = guion("Resumen uno"); _, g2 = guion("Resumen dos"); _, g3 = guion("Resumen tres", indice=2, datos=("verificado",))
 HC.enviar_puertas(); n = len(enviados())
-assert HC.resumen() == 0 and len(enviados()) == n                   # ninguna lleva más de 24 h
+assert HC.resumen() == 0 and len(enviados()) == n                   # ninguna lleva más de 12 h
+assert (HC.RESUMEN_HORA, HC.RESUMEN_HASTA) == (9, 12)
+import inspect; assert "RESUMEN_HORA <= int(time.strftime(\"%H\")) < RESUMEN_HASTA" in inspect.getsource(HC.ciclo)   # nunca a media tarde
 p = PU.leer(g1); p["creada"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 50 * 3600)); B.escribir(PU.indice(g1), p)
 assert HC.resumen() == 2                                            # Marta y Mario (marketing); a Pepa, cuya puerta es de hoy, no
 mas = nuevos(n)

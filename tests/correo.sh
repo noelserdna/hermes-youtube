@@ -375,6 +375,13 @@ assert llega("marta@ejemplo.com", "TEMA: Guisos de cuchara en verano", "CANAL: d
 assert next(x for x in E.listar("demo") if x["params"].get("tema") == "Guisos de cuchara en verano")["params"]["pilar"] == "sin-pilar"
 assert llega("pepa@ejemplo.com", "PROPUESTA", "PROPUESTA") == "ayuda: no es de marketing" and "quien lleva marketing" in enviados()[-1]["text"]
 assert llega("dario@ejemplo.com", "", "") == "vacío"
+for a, orden in (("nuevas temas", "propuesta"), ("Propuesta de temas · Cocina Clara", "propuesta"), ("quiero más ideas de vídeos", "propuesta"),
+                 ("¿Cómo van los vídeos?", "estado"), ("Un guion sobre el arroz de la abuela", "tema"),
+                 ("Propuesta de colaboración", None), ("Gracias por los temas", None), ("Me gusta el vídeo de ayer", None)):
+    assert (HC.intencion(a, "") or {}).get("orden") == orden, (a, HC.intencion(a, ""))
+assert HC.intencion("Un guion sobre el arroz de la abuela", "")["tema"] == "el arroz de la abuela"
+guion("Con algo pendiente"); HC.enviar_puertas()                                  # con una puerta esperando, la petición no se confunde con ella
+r = llega("marta@ejemplo.com", "nuevas temas", "CANAL: demo"); assert r.startswith("petición: propuesta") and any(x["pipeline"] == "propuesta" for x in E.listar("demo")), r
 '
 caso "tope: a partir de 20 correos sin código de una persona en un día, no se atienden más (los códigos, siempre)" '
 hechos = sum(1 for l in (B.home() / "correo/recibidos.jsonl").read_text().splitlines() if "mario@ejemplo.com" in l and "\"sin_codigo\": true" in l)

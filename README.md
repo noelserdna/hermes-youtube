@@ -131,6 +131,15 @@ decide quien tiene el papel de esa puerta, y solo con el código de un solo uso 
 aprobar en nombre de nadie. Los datos se verifican uno a uno (verificado, corregido o eliminado) respondiendo al correo («d3 sí», «d5 no»,
 «d7 corrige: …» o «todos sí») o en el panel web.
 
+Para pedir algo, basta con escribir un correo nuevo al buzón (no una respuesta a otro). Vale la palabra sola o una
+frase normal en el asunto o en la primera línea:
+
+| Petición | Ejemplos | Qué hace |
+|---|---|---|
+| **Propuesta** | `PROPUESTA`, «nuevos temas», «propuesta de temas», «más ideas de vídeos» | Prepara una propuesta de temas y la manda para elegir |
+| **Tema propio** | `TEMA: <el tema>` (y `PILAR: <id>`), «un guion sobre…», «vídeo de…» | Prepara título y miniatura para ese tema |
+| **Estado** | `ESTADO`, «¿cómo van los vídeos?» | Contesta con cómo va cada vídeo |
+
 Además del correo, todo lo propuesto se puede leer en una web privada: un índice por fecha y una página por puerta,
 igual que el correo pero sin botones, con su estado (esperando, aprobada, cambios pedidos, rechazada). La máquina la
 genera y la manda por ssh a un servidor de estáticos con inicio de sesión (`hyt_estaticos.py` y

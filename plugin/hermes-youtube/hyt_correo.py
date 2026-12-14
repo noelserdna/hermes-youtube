@@ -1855,7 +1855,22 @@ def intencion(asunto: str, texto: str) -> dict | None:
         if re.match(r"TEMA\s*:", fuente):
             tema = next((t for t in (_campo(texto, "TEMA"), _campo(asunto, "TEMA")) if t), "")
             return {"orden": "tema", "tema": tema, "pilar": _campo(todo, "PILAR"), "canal": _campo(todo, "CANAL")}
+    for fuente in (asunto, _primera_linea(texto)):   # dicho con palabras normales: «nuevos temas», «un guion sobre…»
+        llano = _cargar("hyt_texto").plano(fuente).lstrip("¿¡ ")
+        m = re.match(r"^\W*((un|una|otro|nuevo|el)\s+)?(gui[oó]n|v[ií]deo|tema)\s+(sobre|acerca de|de)\s+(.{6,})$", fuente, re.I)
+        if m and not re.match(r"^(temas?|ideas?)\b", _cargar("hyt_texto").plano(m.group(5))):
+            return {"orden": "tema", "tema": m.group(5).strip(" .·-—?"), "pilar": _campo(todo, "PILAR"), "canal": _campo(todo, "CANAL")}
+        if re.search(PIDE_TEMAS, llano):
+            return {"orden": "propuesta", "canal": _campo(todo, "CANAL")}
+        if re.match(r"^(estado|como va|como van|en que punto|que tal va|que tal van)\b", llano):
+            return {"orden": "estado", "canal": _campo(todo, "CANAL")}
     return None
+
+
+# «nuevos temas», «propuesta de temas», «más ideas de vídeos», «temas nuevos», «proponme guiones»… (no «propuesta de
+# colaboración»: hace falta que hable de temas, ideas, guiones o vídeos)
+PIDE_TEMAS = (r"\b(propuestas?|propon\w*|nuev[oa]s?|mas|otr[oa]s|quiero|dame|mandame|enviame|pido|necesito|preparame)\b"
+              r"(\s+\w+){0,3}?\s+(temas?|ideas?|guion(es)?|videos?)\b|\b(temas?|ideas?|guiones|videos)\s+nuev[oa]s\b")
 
 
 def _ayuda_peticiones(slug: str, a: str, ref: str, motivo: str = "") -> None:
@@ -1983,7 +1998,9 @@ def procesar(m: dict) -> str:
                 return f"parece una elección: se pide confirmar ({p['id']})"
             p = pend[0]
             otras = f" Tienes {len(pend)} decisiones pendientes; esta es la más reciente." if len(pend) > 1 else ""
-            preguntar_de_nuevo(p, de, ref, f"No he entendido tu mensaje («{dicho}»), así que no he hecho nada.{otras}")
+            preguntar_de_nuevo(p, de, ref, f"No he entendido tu mensaje («{dicho}»), así que no he hecho nada.{otras} Si querías "
+                               "pedirme algo nuevo, escribe un correo nuevo con PROPUESTA (te propongo temas), TEMA: <el tema> "
+                               "(preparo título y miniatura) o ESTADO.")
             return f"sin entender: se vuelve a preguntar ({p['id']})"
     return _peticion(m, de, suyos, texto)
 
